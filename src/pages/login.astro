@@ -133,7 +133,7 @@
 <div class="auth-right">
   <div class="auth-card">
     <h1>Welcome back</h1>
-    <p class="auth-sub">Sign in to your PT dashboard</p>
+    <p class="auth-sub">Sign in to your CoachCards account</p>
 
     <div id="confirmed-banner" style="display:none;background:linear-gradient(135deg,#eaf7ec 0%,#d0f0d4 100%);border:1.5px solid #3ab54a;border-radius:12px;padding:1.25rem 1.25rem 1rem;margin-bottom:1.5rem;text-align:center;">
       <div style="font-size:2rem;margin-bottom:0.4rem;">🎉</div>
@@ -142,6 +142,13 @@
     </div>
 
     <div class="auth-error" id="error-msg"></div>
+
+    <!-- Shown when sign-in fails because the email address hasn't been confirmed yet -->
+    <div id="unconfirmed-box" style="display:none;background:var(--green-light);border:1px solid #c0e8c6;border-radius:8px;padding:0.85rem 1rem;margin-bottom:1rem;font-size:0.82rem;color:var(--text);line-height:1.55;">
+      <div style="margin-bottom:0.6rem;">Please confirm your email address first — we sent you a link when you signed up. Can't find it? Check your spam folder or send a new one.</div>
+      <button type="button" id="resend-btn" style="width:100%;padding:0.6rem;background:white;color:var(--green-dark);border:1.5px solid var(--green);border-radius:8px;font-family:'Manrope',sans-serif;font-weight:700;font-size:0.85rem;cursor:pointer;">Resend confirmation email</button>
+      <div id="resend-feedback" style="display:none;margin-top:0.55rem;font-weight:600;"></div>
+    </div>
 
     <form id="login-form">
       <div class="form-group">
@@ -191,9 +198,40 @@
   const errorMsg  = document.getElementById('error-msg') as HTMLDivElement;
   const submitBtn = document.getElementById('submit-btn') as HTMLButtonElement;
 
+  const unconfirmedBox = document.getElementById('unconfirmed-box') as HTMLDivElement;
+  const resendBtn      = document.getElementById('resend-btn') as HTMLButtonElement;
+  const resendFeedback = document.getElementById('resend-feedback') as HTMLDivElement;
+
+  // Resend the sign-up confirmation email to the address typed above.
+  resendBtn.addEventListener('click', async () => {
+    const email = (document.getElementById('email') as HTMLInputElement).value.trim();
+    if (!email) return;
+    resendBtn.disabled    = true;
+    resendBtn.textContent = 'Sending…';
+    const { error } = await supabase.auth.resend({
+      type: 'signup',
+      email,
+      options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
+    });
+    resendFeedback.style.display = 'block';
+    if (error) {
+      resendFeedback.style.color = '#c62828';
+      resendFeedback.textContent = /rate|seconds|too many/i.test(error.message)
+        ? 'Please wait a minute before requesting another email.'
+        : 'We couldn\'t send the email just now — please try again shortly.';
+      resendBtn.disabled    = false;
+      resendBtn.textContent = 'Resend confirmation email';
+    } else {
+      resendFeedback.style.color = 'var(--green-dark)';
+      resendFeedback.textContent = `Sent! Check ${email} (and your spam folder) for the confirmation link.`;
+      resendBtn.textContent = 'Email sent';
+    }
+  });
+
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     errorMsg.style.display = 'none';
+    unconfirmedBox.style.display = 'none';
     submitBtn.textContent  = 'Signing in…';
     submitBtn.disabled     = true;
 
@@ -203,8 +241,17 @@
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
 
     if (error) {
-      errorMsg.textContent   = error.message;
-      errorMsg.style.display = 'block';
+      const unconfirmed = (error as any).code === 'email_not_confirmed' || /email not confirmed/i.test(error.message);
+      if (unconfirmed) {
+        // Not a dead end: offer to resend the confirmation link.
+        unconfirmedBox.style.display = 'block';
+        resendFeedback.style.display = 'none';
+        resendBtn.disabled    = false;
+        resendBtn.textContent = 'Resend confirmation email';
+      } else {
+        errorMsg.textContent   = error.message;
+        errorMsg.style.display = 'block';
+      }
       submitBtn.textContent  = 'Sign In';
       submitBtn.disabled     = false;
     } else {
