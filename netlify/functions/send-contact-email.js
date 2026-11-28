@@ -94,7 +94,7 @@ export const handler = async (event) => {
     </div>
 
     <div style="background:#f0f4f0;border-radius:0 0 16px 16px;padding:14px 32px;border:1px solid #e0e8e1;border-top:none;text-align:center;">
-      <span style="font-size:12px;color:#7a8f7c;">CoachCards · <a href="https://coachcards.co.uk" style="color:#3ab54a;text-decoration:none;">coachcards.co.uk</a></span>
+      <span style="font-size:12px;color:#7a8f7c;">CoachCards · <a href="https://www.coachcards.co.uk" style="color:#3ab54a;text-decoration:none;">coachcards.co.uk</a></span>
     </div>
 
   </div>

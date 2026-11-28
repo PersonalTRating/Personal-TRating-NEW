@@ -4,7 +4,7 @@
  */
 import { createClient } from '@supabase/supabase-js';
 
-export const SITE_URL    = process.env.SITE_URL ?? 'https://coachcards.co.uk';
+export const SITE_URL    = 'https://www.coachcards.co.uk'; // fixed value: the SITE_URL env var pointed at the old, dead domain
 export const ADMIN_EMAIL = 'modernisetraders@hotmail.com';
 export const UUID_RE     = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

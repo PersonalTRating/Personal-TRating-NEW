@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { UUID_RE, escapeHtml, serviceClient } from '../lib/server.js';
 
-const SITE_URL     = process.env.SITE_URL ?? 'https://coachcards.co.uk';
+const SITE_URL     = 'https://www.coachcards.co.uk'; // fixed value: the SITE_URL env var pointed at the old, dead domain
 const FROM_ADDRESS = 'CoachCards <hello@coachcards.co.uk>';
 
 const html = (statusCode, body) => ({ statusCode, headers: { 'Content-Type': 'text/html' }, body });
@@ -286,9 +286,9 @@ function buildApprovalEmail(firstName, trainerName, profileUrl) {
       <tr><td style="background:#f4f6f4;border-radius:0 0 16px 16px;padding:24px 40px;text-align:center;">
         <p style="margin:0 0 6px;font-size:12px;color:#aab8ac;">CoachCards &mdash; The UK&rsquo;s verified PT ranking platform</p>
         <p style="margin:0;font-size:11px;color:#c0cac1;">
-          <a href="https://coachcards.co.uk/privacy" style="color:#aab8ac;text-decoration:none;">Privacy Policy</a>
+          <a href="https://www.coachcards.co.uk/privacy" style="color:#aab8ac;text-decoration:none;">Privacy Policy</a>
           &nbsp;&middot;&nbsp;
-          <a href="https://coachcards.co.uk/terms" style="color:#aab8ac;text-decoration:none;">Terms</a>
+          <a href="https://www.coachcards.co.uk/terms" style="color:#aab8ac;text-decoration:none;">Terms</a>
         </p>
       </td></tr>
 
@@ -320,7 +320,7 @@ function confirmPage(token, action) {
       <input type="hidden" name="action" value="${action}">
       <button type="submit" style="width:100%;padding:14px;background:${accent};color:white;border:none;border-radius:10px;font-weight:700;font-size:15px;cursor:pointer;font-family:inherit;">${btn}</button>
     </form>
-    <a href="https://coachcards.co.uk/admin" style="display:block;margin-top:14px;font-size:13px;color:#7a8f7c;text-decoration:none;">Open the admin page instead</a>
+    <a href="https://www.coachcards.co.uk/admin" style="display:block;margin-top:14px;font-size:13px;color:#7a8f7c;text-decoration:none;">Open the admin page instead</a>
   </div>
 </body>
 </html>`;
@@ -339,7 +339,7 @@ function successPage(reviewerName) {
     <div style="font-size:14px;color:#7a8f7c;line-height:1.7;margin-bottom:28px;">
       ${reviewerName}'s review is now live on their trainer's profile and will count towards the BMP score.
     </div>
-    <a href="https://coachcards.co.uk" style="display:inline-block;background:#3ab54a;color:white;text-decoration:none;padding:12px 28px;border-radius:10px;font-weight:700;font-size:14px;">
+    <a href="https://www.coachcards.co.uk" style="display:inline-block;background:#3ab54a;color:white;text-decoration:none;padding:12px 28px;border-radius:10px;font-weight:700;font-size:14px;">
       Back to CoachCards →
     </a>
   </div>
@@ -359,7 +359,7 @@ function alreadyApprovedPage() {
     <div style="font-size:14px;color:#7a8f7c;line-height:1.7;margin-bottom:28px;">
       This review has already been approved and is live on the trainer's profile.
     </div>
-    <a href="https://coachcards.co.uk" style="display:inline-block;background:#3ab54a;color:white;text-decoration:none;padding:12px 28px;border-radius:10px;font-weight:700;font-size:14px;">
+    <a href="https://www.coachcards.co.uk" style="display:inline-block;background:#3ab54a;color:white;text-decoration:none;padding:12px 28px;border-radius:10px;font-weight:700;font-size:14px;">
       Back to CoachCards →
     </a>
   </div>
@@ -380,7 +380,7 @@ function rejectedPage(reviewerName) {
     <div style="font-size:14px;color:#7a8f7c;line-height:1.7;margin-bottom:28px;">
       ${reviewerName}'s review has been permanently removed and will not appear on any profile.
     </div>
-    <a href="https://coachcards.co.uk" style="display:inline-block;background:#3ab54a;color:white;text-decoration:none;padding:12px 28px;border-radius:10px;font-weight:700;font-size:14px;">
+    <a href="https://www.coachcards.co.uk" style="display:inline-block;background:#3ab54a;color:white;text-decoration:none;padding:12px 28px;border-radius:10px;font-weight:700;font-size:14px;">
       Back to CoachCards →
     </a>
   </div>

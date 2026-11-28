@@ -5175,7 +5175,7 @@
   function getShareData() {
     var raw  = document.getElementById('review-link').value;
     // Always absolute https:// so email clients auto-link the URL
-    var link = raw.startsWith('http') ? raw : 'https://coachcards.co.uk' + (raw.startsWith('/') ? '' : '/') + raw;
+    var link = raw.startsWith('http') ? raw : 'https://www.coachcards.co.uk' + (raw.startsWith('/') ? '' : '/') + raw;
     var customEl  = document.getElementById('sc-custom-msg');
     var custom    = (customEl && customEl.value.trim()) ? customEl.value.trim() : "I'd love your feedback 🙏";
     var name      = window.__ptTrainerName || '';
@@ -5246,7 +5246,7 @@
     var link = document.getElementById('review-link').value;
     if (!link || link.includes('...')) { showToast('⚠ Load your dashboard first'); return; }
     // Ensure absolute https:// URL so email clients auto-link it correctly
-    if (!link.startsWith('http')) link = 'https://coachcards.co.uk' + (link.startsWith('/') ? '' : '/') + link;
+    if (!link.startsWith('http')) link = 'https://www.coachcards.co.uk' + (link.startsWith('/') ? '' : '/') + link;
     var em = buildReviewMessage('email');
     // Use location.href — more reliable than window.open on iOS Safari (popup blockers)
     location.href = 'mailto:?subject=' + encodeURIComponent(em.subject) + '&body=' + encodeURIComponent(em.body);

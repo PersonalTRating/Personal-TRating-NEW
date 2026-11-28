@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 const RESEND_API_KEY = process.env.RESEND_API_KEY             ?? '';
 const SUPABASE_URL   = process.env.PUBLIC_SUPABASE_URL        ?? '';
 const SUPABASE_SVC   = process.env.SUPABASE_SERVICE_ROLE_KEY  ?? '';
-const SITE_URL       = process.env.SITE_URL ?? 'https://coachcards.co.uk';
+const SITE_URL       = 'https://www.coachcards.co.uk'; // fixed value: the SITE_URL env var pointed at the old, dead domain
 const ADMIN_EMAIL    = 'modernisetraders@hotmail.com';
 const FROM_ADDRESS   = 'CoachCards <hello@coachcards.co.uk>';
 
@@ -157,7 +157,7 @@ function buildApprovalEmail(firstName, trainerName, profileUrl) {
 
       <!-- ── Header ── -->
       <tr><td style="background:linear-gradient(160deg,#0d1a0e 0%,#1a3d1e 60%,#2a5a30 100%);border-radius:16px 16px 0 0;padding:40px 40px 36px;text-align:center;">
-        <img src="https://coachcards.co.uk/images/cc-logo.png" alt="CoachCards" width="64" height="64" style="display:block;margin:0 auto 24px;" />
+        <img src="https://www.coachcards.co.uk/images/cc-logo.png" alt="CoachCards" width="64" height="64" style="display:block;margin:0 auto 24px;" />
         <div style="display:inline-block;background:rgba(58,181,74,0.15);border:1px solid rgba(58,181,74,0.35);border-radius:50px;padding:8px 20px;margin-bottom:20px;">
           <span style="font-size:11px;font-weight:800;letter-spacing:2.5px;text-transform:uppercase;color:#7de88a;">Review Approved ✓</span>
         </div>
@@ -214,9 +214,9 @@ function buildApprovalEmail(firstName, trainerName, profileUrl) {
       <tr><td style="background:#f4f6f4;border-radius:0 0 16px 16px;padding:24px 40px;text-align:center;">
         <p style="margin:0 0 6px;font-size:12px;color:#aab8ac;">CoachCards &mdash; The UK&rsquo;s verified PT ranking platform</p>
         <p style="margin:0;font-size:11px;color:#c0cac1;">
-          <a href="https://coachcards.co.uk/privacy" style="color:#aab8ac;text-decoration:none;">Privacy Policy</a>
+          <a href="https://www.coachcards.co.uk/privacy" style="color:#aab8ac;text-decoration:none;">Privacy Policy</a>
           &nbsp;&middot;&nbsp;
-          <a href="https://coachcards.co.uk/terms" style="color:#aab8ac;text-decoration:none;">Terms</a>
+          <a href="https://www.coachcards.co.uk/terms" style="color:#aab8ac;text-decoration:none;">Terms</a>
         </p>
       </td></tr>
 
