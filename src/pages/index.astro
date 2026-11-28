@@ -29,7 +29,7 @@ const [
     .eq('is_active', true),
   supabase
     .from('reviews')
-    .select('*', { count: 'exact', head: true })
+    .select('id', { count: 'exact', head: true })
     .eq('is_verified', true),
   supabase
     .from('trainers')

@@ -329,12 +329,12 @@
     const [pendingRes, approvedRes, approvedTodayRes] = await Promise.all([
       supabase
         .from('reviews')
-        .select('*, trainers(name, city)')
+        .select('id, trainer_id, reviewer_name, reviewer_initials, reviewer_avatar_bg, reviewer_avatar_color, rating, review_text, created_at, is_verified, trainers(name, city)')
         .eq('is_verified', false)
         .order('created_at', { ascending: false }),
       supabase
         .from('reviews')
-        .select('*, trainers(name, city)')
+        .select('id, trainer_id, reviewer_name, reviewer_initials, reviewer_avatar_bg, reviewer_avatar_color, rating, review_text, created_at, is_verified, trainers(name, city)')
         .eq('is_verified', true)
         .order('created_at', { ascending: false })
         .limit(50),
