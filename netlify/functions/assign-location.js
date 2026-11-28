@@ -58,7 +58,7 @@ export const handler = async (event) => {
 
   const { data: trainer, error: trainerErr } = await db
     .from('trainers')
-    .select('id, city, postcode_district')
+    .select('id, city, postcode_district, cc_country')
     .eq('user_id', user.id)
     .maybeSingle();
   if (trainerErr || !trainer) return json(404, { error: 'Trainer record not found' });
@@ -95,6 +95,21 @@ export const handler = async (event) => {
   if (rpcErr || !rpc?.success) {
     console.error('[assign-location] cc_assign_stated_location failed:', rpcErr?.message);
     return json(500, { error: 'Failed to save location. Please try again.' });
+  }
+
+  // First placement = a brand-new trainer (runs on their first dashboard visit).
+  // Their profile and review-link pages only exist after a rebuild of the static
+  // site, so trigger one now instead of waiting for the next approval or the
+  // nightly 03:00 refresh. Awaited because Netlify stops un-awaited fetches on
+  // return; non-critical, so a failure never blocks the response.
+  const buildHookUrl = process.env.NETLIFY_BUILD_HOOK_URL ?? '';
+  if (!trainer.cc_country && buildHookUrl) {
+    try {
+      await fetch(buildHookUrl, { method: 'POST' });
+      console.log('[assign-location] rebuild triggered for new trainer:', trainer.id);
+    } catch (err) {
+      console.warn('[assign-location] rebuild trigger failed (non-critical):', err.message);
+    }
   }
 
   let localName = null;
