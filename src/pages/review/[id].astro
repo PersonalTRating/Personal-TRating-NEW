@@ -822,6 +822,12 @@ const specialtyIcon = trainer.specialty ? (specialtyIconSvg[trainer.specialty] ?
 
   // ── BMP Slider ─────────────────────────────────────────────────────────────
   let selectedRating = 0; // percentage 0-100
+  let sliderTouched  = false; // 0% is a valid rating once the reviewer has moved the slider
+
+  // Stored rating is on a 1–5 star scale (what BMP uses). The slider is 0–100%:
+  // 20–100% map exactly as before (÷ 20, so 90% = 4.5 stars); the lowest band
+  // 0–20% is stored as 1 star, so every slider position can be submitted.
+  const pctToStars = (pct: number): number => Math.min(5, Math.max(1, pct / 20));
 
   const slider     = document.getElementById('bmp-slider') as HTMLInputElement;
   const pctDisplay = document.getElementById('bmp-pct')    as HTMLElement;
@@ -831,7 +837,7 @@ const specialtyIcon = trainer.specialty ? (specialtyIconSvg[trainer.specialty] ?
   bmpDbsEl.innerHTML = _bmpDumbbell(0);
 
   function bmpLabel(pct: number): string {
-    if (pct === 0)  return 'Drag the slider to rate';
+    if (pct === 0 && !sliderTouched) return 'Drag the slider to rate';
     if (pct <= 20)  return 'Needs Improvement';
     if (pct <= 40)  return 'Below Average';
     if (pct <= 60)  return 'Average';
@@ -846,6 +852,7 @@ const specialtyIcon = trainer.specialty ? (specialtyIconSvg[trainer.specialty] ?
 
   slider.addEventListener('input', () => {
     selectedRating         = parseInt(slider.value);
+    sliderTouched          = true;
     pctDisplay.textContent = String(selectedRating);
     labelEl.textContent    = bmpLabel(selectedRating);
     const _sliderFs = _bmpFrameSrc(selectedRating);
@@ -943,7 +950,7 @@ const specialtyIcon = trainer.specialty ? (specialtyIconSvg[trainer.specialty] ?
     const location = (document.getElementById('rv-location') as HTMLInputElement).value.trim();
     const text     = rvText.value.trim();
 
-    if (!selectedRating) { showError('Please drag the BMP slider to set a rating.'); return; }
+    if (!sliderTouched)   { showError('Please drag the BMP slider to set a rating.'); return; }
     if (!name)            { showError('Please enter your name.'); return; }
     if (text.length < 30) { showError(`Your review needs at least 30 characters (${text.length} so far).`); return; }
 
@@ -966,14 +973,30 @@ const specialtyIcon = trainer.specialty ? (specialtyIconSvg[trainer.specialty] ?
       p_reviewer_avatar_bg:    pal.bg,
       p_reviewer_avatar_color: pal.color,
       p_reviewer_location:     location || null,
-      p_rating:                selectedRating / 20,
+      p_rating:                pctToStars(selectedRating),
       p_review_text:           text,
       p_is_anonymous:          anonCheck.checked,
       p_approval_token:        approval_token,
     });
 
     if (rpcError) {
-      showError('Something went wrong — please try again.');
+      // Show the real reason instead of a generic message.
+      const code = (rpcError as any).code as string | undefined;
+      const msg  = String((rpcError as any).message || '');
+      let reason: string;
+      if (code === '23514') {
+        reason = 'That rating could not be saved. Please move the BMP slider and try again.';
+      } else if (code === '23505') {
+        reason = `You already have a review for ${trainerName} waiting for approval. You can submit another once it has been approved.`;
+      } else if (code === '42501' || /permission denied/i.test(msg)) {
+        reason = 'Your session has expired. Please sign in again and resubmit.';
+      } else if (/fetch|network/i.test(msg)) {
+        reason = 'We could not reach CoachCards — please check your connection and try again.';
+      } else {
+        reason = `Your review could not be submitted${msg ? ` (${msg})` : ''}. Please try again or contact us.`;
+      }
+      console.error('[review] submit failed:', code, msg);
+      showError(reason);
       submitBtn.textContent = 'Submit Review →';
       submitBtn.disabled    = false;
       return;
@@ -1014,7 +1037,7 @@ const specialtyIcon = trainer.specialty ? (specialtyIconSvg[trainer.specialty] ?
         trainerId,
         reviewerName:   name,
         isClient:       !!clientId,
-        rating:         selectedRating / 20,
+        rating:         pctToStars(selectedRating),
         reviewText:     text,
         approvalToken:  payload.approval_token,
       }),
