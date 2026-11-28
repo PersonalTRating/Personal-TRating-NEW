@@ -3235,13 +3235,20 @@
       appealSubmitBtn.textContent = 'Submitting…';
 
       try {
-        const { data, error } = await supabase.rpc('submit_review_appeal', {
-          p_review_id: _appealReviewId,
-          p_reason:    reason,
+        // Submitted through the server: it checks the review is this trainer's,
+        // creates the appeal token in the database and emails the admin. The
+        // browser never sees or sends a token.
+        const { data: { session: _s } } = await supabase.auth.getSession();
+        const _resp = await fetch('/.netlify/functions/submit-appeal', {
+          method:  'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${_s?.access_token ?? ''}` },
+          body:    JSON.stringify({ review_id: _appealReviewId, reason }),
         });
+        const data: any = await _resp.json().catch(() => ({}));
+        const error = _resp.ok ? null : { message: data?.error || `HTTP ${_resp.status}` };
 
         if (error) {
-          console.error('[appeal] rpc error:', error.message);
+          console.error('[appeal] submit error:', error.message);
           alert('Something went wrong. Please try again.');
           appealSubmitBtn.disabled = false;
           appealSubmitBtn.textContent = 'Submit Appeal';
@@ -3261,20 +3268,6 @@
           appealSubmitBtn.textContent = 'Submit Appeal';
           return;
         }
-
-        // Fire-and-forget email
-        fetch('/.netlify/functions/submit-appeal', {
-          method:  'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            token:         data.token,
-            reviewer_name: data.reviewer_name,
-            review_text:   data.review_text,
-            rating:        data.rating,
-            trainer_name:  trainer.name,
-            reason,
-          }),
-        }).catch(() => {});
 
         closeAppealModal();
 

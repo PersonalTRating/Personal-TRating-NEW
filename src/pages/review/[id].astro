@@ -736,7 +736,9 @@ const specialtyIcon = trainer.specialty ? (specialtyIconSvg[trainer.specialty] ?
     applyIntroState('new');
     const introSignin = document.getElementById('rv-intro-signin') as HTMLElement | null;
     if (introSignin) introSignin.style.display = 'flex';
-    throw new Error('unauthenticated');
+    // Signed-out visitors only see the sign-up prompt: pause the rest of this
+    // script quietly (previously it threw, which logged an error in the console).
+    await new Promise<never>(() => {});
   }
 
   // Authenticated: clear signup href immediately; CTA state finalised after client check
@@ -964,20 +966,35 @@ const specialtyIcon = trainer.specialty ? (specialtyIconSvg[trainer.specialty] ?
     ];
     const pal = palettes[Math.floor(Math.random() * palettes.length)];
 
-    const approval_token = crypto.randomUUID() as string;
-
-    const { data: rpcResult, error: rpcError } = await supabase.rpc('submit_review_for_client', {
-      p_trainer_id:            trainerId,
-      p_reviewer_name:         name,
-      p_reviewer_initials:     initials,
-      p_reviewer_avatar_bg:    pal.bg,
-      p_reviewer_avatar_color: pal.color,
-      p_reviewer_location:     location || null,
-      p_rating:                pctToStars(selectedRating),
-      p_review_text:           text,
-      p_is_anonymous:          anonCheck.checked,
-      p_approval_token:        approval_token,
-    });
+    // Submitted through the server: it checks the client account, creates the
+    // approval token in the database and emails the admin. The browser never
+    // sees or sends a token.
+    let rpcResult: any = null;
+    let rpcError:  any = null;
+    try {
+      const { data: { session: s } } = await supabase.auth.getSession();
+      const resp = await fetch('/.netlify/functions/submit-review', {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${s?.access_token ?? ''}` },
+        body: JSON.stringify({
+          trainer_id:            trainerId,
+          reviewer_name:         name,
+          reviewer_initials:     initials,
+          reviewer_avatar_bg:    pal.bg,
+          reviewer_avatar_color: pal.color,
+          reviewer_location:     location || null,
+          rating:                pctToStars(selectedRating),
+          review_text:           text,
+          is_anonymous:          anonCheck.checked,
+        }),
+      });
+      const body = await resp.json().catch(() => ({}));
+      if (resp.status === 401) rpcResult = { status: 'not_authenticated' };
+      else if (!resp.ok)       rpcError  = typeof body.error === 'object' ? body.error : { message: body.error || `HTTP ${resp.status}` };
+      else                     rpcResult = body;
+    } catch (e: any) {
+      rpcError = { message: 'network: ' + (e?.message || 'failed to fetch') };
+    }
 
     if (rpcError) {
       // Show the real reason instead of a generic message.
@@ -1025,23 +1042,12 @@ const specialtyIcon = trainer.specialty ? (specialtyIconSvg[trainer.specialty] ?
       return;
     }
 
-    const payload = { approval_token }; // referenced by email fetch below
-
-    // Fire approval email (non-blocking — don't fail submission if email errors)
-    // Use the token we already generated client-side — no need to read it back from Supabase
-    fetch('/.netlify/functions/send-review-email', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        trainerName,
-        trainerId,
-        reviewerName:   name,
-        isClient:       !!clientId,
-        rating:         pctToStars(selectedRating),
-        reviewText:     text,
-        approvalToken:  payload.approval_token,
-      }),
-    }).catch(() => {}); // silent — email failure shouldn't block the reviewer
+    if (rpcResult?.status !== 'ok') {
+      showError('Your review could not be submitted. Please try again or contact us.');
+      submitBtn.textContent = 'Submit Review →';
+      submitBtn.disabled    = false;
+      return;
+    }
 
     formState.style.display   = 'none';
     thanksState.style.display = 'block';

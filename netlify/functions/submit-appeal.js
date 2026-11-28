@@ -1,52 +1,69 @@
-const siteUrl = 'https://coachcards.co.uk';
-
-async function sendEmail({ to, subject, html }) {
-  const res = await fetch('https://api.resend.com/emails', {
-    method:  'POST',
-    headers: {
-      'Authorization': `Bearer ${process.env.RESEND_API_KEY}`,
-      'Content-Type':  'application/json',
-    },
-    body: JSON.stringify({
-      from: 'CoachCards <onboarding@resend.dev>',
-      to, subject, html,
-    }),
-  });
-  if (!res.ok) {
-    const err = await res.text();
-    console.log('[submit-appeal] resend error:', err);
-  }
-}
+/**
+ * Submit a review appeal (trainer).
+ *
+ * POST { review_id, reason }   Authorization: Bearer <the trainer's session token>
+ *
+ * 1. Calls submit_review_appeal AS the signed-in trainer (the database checks the
+ *    review belongs to them, creates the appeal token and a 14-day expiry, and no
+ *    longer returns the token).
+ * 2. Reads the token with the service key and emails the admin Remove / Uphold
+ *    links. The token never reaches the browser.
+ */
+import { SITE_URL, UUID_RE, escapeHtml, json, bearer, userClient, serviceClient, sendAdminEmail } from '../lib/server.js';
 
 export const handler = async (event) => {
-  if (event.httpMethod !== 'POST') {
-    return { statusCode: 405, body: 'Method not allowed' };
+  if (event.httpMethod !== 'POST') return json(405, { error: 'Method not allowed' });
+  if ((event.body ?? '').length > 6000) return json(413, { error: 'Request too large' });
+
+  const jwt = bearer(event);
+  if (!jwt) return json(401, { error: 'not_authenticated' });
+
+  let b;
+  try { b = JSON.parse(event.body || '{}'); } catch { return json(400, { error: 'Invalid JSON' }); }
+  const reviewId = String(b.review_id ?? '');
+  const reason   = String(b.reason ?? '').trim().slice(0, 2000);
+  if (!UUID_RE.test(reviewId)) return json(400, { error: 'invalid_review' });
+
+  const { data, error } = await userClient(jwt).rpc('submit_review_appeal', {
+    p_review_id: reviewId,
+    p_reason:    reason,
+  });
+  if (error) {
+    console.error('[submit-appeal] rpc error:', error.code, error.message);
+    return json(400, { error: 'server_error' });
+  }
+  if (data?.error) return json(200, { error: data.error });   // not_found / unauthorized / already_appealed
+
+  const svc = serviceClient();
+  if (!svc) {
+    console.error('[submit-appeal] SUPABASE_SERVICE_ROLE_KEY missing — admin email not sent');
+    return json(200, { ok: true });
+  }
+  const { data: rv, error: rvErr } = await svc
+    .from('reviews')
+    .select('appeal_token, reviewer_name, review_text, rating, trainers(name)')
+    .eq('id', reviewId)
+    .single();
+  if (rvErr || !rv) {
+    console.error('[submit-appeal] could not load review for email:', rvErr?.message);
+    return json(200, { ok: true });
   }
 
-  let body;
-  try { body = JSON.parse(event.body); } catch {
-    return { statusCode: 400, body: JSON.stringify({ error: 'Invalid JSON' }) };
-  }
-
-  const { token, reviewer_name, review_text, rating, trainer_name, reason } = body;
-  if (!token) {
-    return { statusCode: 400, body: JSON.stringify({ error: 'Missing token' }) };
-  }
-
-  const removeUrl = `${siteUrl}/.netlify/functions/action-appeal?token=${token}&action=remove`;
-  const upholdUrl = `${siteUrl}/.netlify/functions/action-appeal?token=${token}&action=uphold`;
-
-  const stars = '★'.repeat(Math.round(rating ?? 0)) + '☆'.repeat(5 - Math.round(rating ?? 0));
-  const reasonHtml = reason
+  const removeUrl   = `${SITE_URL}/.netlify/functions/action-appeal?token=${rv.appeal_token}&action=remove`;
+  const upholdUrl   = `${SITE_URL}/.netlify/functions/action-appeal?token=${rv.appeal_token}&action=uphold`;
+  const r           = Math.max(0, Math.min(5, Math.round(rv.rating ?? 0)));
+  const stars       = '★'.repeat(r) + '☆'.repeat(5 - r);
+  const trainerName = rv.trainers?.name ?? 'A trainer';
+  const reasonHtml  = reason
     ? `<div style="background:#fff8e1;border-left:3px solid #f59e0b;padding:1rem 1.25rem;border-radius:0 8px 8px 0;margin:1.25rem 0;">
         <div style="font-size:0.7rem;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#b45309;margin-bottom:0.4rem;">Trainer's Reason</div>
-        <div style="font-size:0.9rem;color:#1c1c1e;line-height:1.7;">${reason}</div>
+        <div style="font-size:0.9rem;color:#1c1c1e;line-height:1.7;">${escapeHtml(reason)}</div>
        </div>`
     : `<p style="font-size:0.85rem;color:#7a8f7c;font-style:italic;margin:1.25rem 0;">No reason provided.</p>`;
 
-  await sendEmail({
-    to:      'modernisetraders@hotmail.com',
-    subject: `Review Appeal — ${trainer_name} disputes ${reviewer_name}'s review`,
+  await sendAdminEmail({
+    subject: `Review Appeal — ${trainerName} disputes ${rv.reviewer_name}'s review`,
+    idempotencyKey: `coachcards-appeal-${reviewId}`,
     html: `<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
@@ -58,25 +75,21 @@ export const handler = async (event) => {
     </div>
     <div style="padding:32px 40px;">
       <p style="font-size:0.9rem;color:#3a4a3b;line-height:1.7;margin:0 0 1.5rem;">
-        <strong>${trainer_name}</strong> has appealed a verified review left by <strong>${reviewer_name}</strong>.
+        <strong>${escapeHtml(trainerName)}</strong> has appealed a verified review left by <strong>${escapeHtml(rv.reviewer_name)}</strong>.
       </p>
       <div style="background:#f4f6f4;border-radius:12px;padding:1.25rem 1.5rem;margin-bottom:0.5rem;">
         <div style="font-size:0.7rem;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#3ab54a;margin-bottom:0.5rem;">The Review</div>
         <div style="font-size:1rem;color:#f59e0b;letter-spacing:2px;margin-bottom:0.5rem;">${stars}</div>
-        <div style="font-size:0.9rem;color:#1c1c1e;line-height:1.7;font-style:italic;">"${review_text}"</div>
-        <div style="font-size:0.75rem;color:#7a8f7c;margin-top:0.5rem;">— ${reviewer_name}</div>
+        <div style="font-size:0.9rem;color:#1c1c1e;line-height:1.7;font-style:italic;">"${escapeHtml(rv.review_text)}"</div>
+        <div style="font-size:0.75rem;color:#7a8f7c;margin-top:0.5rem;">— ${escapeHtml(rv.reviewer_name)}</div>
       </div>
       ${reasonHtml}
       <div style="display:flex;gap:12px;margin-top:1.75rem;">
-        <a href="${removeUrl}" style="flex:1;display:inline-block;background:#dc2626;color:white;text-decoration:none;padding:14px 0;border-radius:10px;font-weight:700;font-size:0.88rem;text-align:center;">
-          Remove Review
-        </a>
-        <a href="${upholdUrl}" style="flex:1;display:inline-block;background:#3ab54a;color:white;text-decoration:none;padding:14px 0;border-radius:10px;font-weight:700;font-size:0.88rem;text-align:center;">
-          Uphold Review
-        </a>
+        <a href="${removeUrl}" style="flex:1;display:inline-block;background:#dc2626;color:white;text-decoration:none;padding:14px 0;border-radius:10px;font-weight:700;font-size:0.88rem;text-align:center;">Remove Review</a>
+        <a href="${upholdUrl}" style="flex:1;display:inline-block;background:#3ab54a;color:white;text-decoration:none;padding:14px 0;border-radius:10px;font-weight:700;font-size:0.88rem;text-align:center;">Uphold Review</a>
       </div>
       <p style="font-size:0.72rem;color:#aaa;margin-top:1rem;text-align:center;">
-        Remove = delete the review &amp; recalculate BMP. Uphold = keep the review live.
+        Remove = delete the review &amp; recalculate BMP. Uphold = keep the review live. Links expire after 14 days and work once.
       </p>
     </div>
   </div>
@@ -84,6 +97,5 @@ export const handler = async (event) => {
 </html>`,
   });
 
-
-  return { statusCode: 200, body: JSON.stringify({ ok: true }) };
+  return json(200, { ok: true });
 };

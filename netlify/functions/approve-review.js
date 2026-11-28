@@ -1,23 +1,28 @@
 import { createClient } from '@supabase/supabase-js';
+import { UUID_RE, escapeHtml, serviceClient } from '../lib/server.js';
 
 const SITE_URL     = process.env.SITE_URL ?? 'https://coachcards.co.uk';
 const FROM_ADDRESS = 'CoachCards <hello@coachcards.co.uk>';
 
+const html = (statusCode, body) => ({ statusCode, headers: { 'Content-Type': 'text/html' }, body });
+
 export const handler = async (event) => {
-  const token  = event.queryStringParameters?.token;
-  const action = event.queryStringParameters?.action || 'approve';
+  // GET (opening the email link) only shows a confirmation page. The action runs
+  // on POST, so email link scanners that open links can't approve or reject.
+  const isPost = event.httpMethod === 'POST';
+  const form   = isPost ? new URLSearchParams(event.body ?? '') : null;
+  const token  = (isPost ? form.get('token') : event.queryStringParameters?.token) ?? '';
+  const action = ((isPost ? form.get('action') : event.queryStringParameters?.action) === 'reject') ? 'reject' : 'approve';
 
-  if (!token) {
-    return { statusCode: 400, headers: { 'Content-Type': 'text/html' }, body: errorPage('Invalid approval link.') };
+  if (!UUID_RE.test(token)) return html(400, errorPage('Invalid approval link.'));
+  if (!isPost)              return html(200, confirmPage(token, action));
+
+  // Token actions are server-only: call them with the service key.
+  const supabase = serviceClient();
+  if (!supabase) {
+    console.error('[approve-review] SUPABASE_SERVICE_ROLE_KEY not set');
+    return html(500, errorPage('A server error occurred. Please try again or contact support.'));
   }
-
-  console.log('[approve-review] env check — URL:', !!process.env.PUBLIC_SUPABASE_URL, 'KEY:', !!process.env.PUBLIC_SUPABASE_ANON_KEY);
-
-  // Anon client for the approval RPC (approve_review_by_token is public).
-  const supabase = createClient(
-    process.env.PUBLIC_SUPABASE_URL,
-    process.env.PUBLIC_SUPABASE_ANON_KEY
-  );
 
   if (action === 'reject') {
     let data, error;
@@ -28,6 +33,9 @@ export const handler = async (event) => {
       return { statusCode: 500, headers: { 'Content-Type': 'text/html' }, body: errorPage('A server error occurred. Please try again or contact support.') };
     }
 
+    if (data === 'expired') {
+      return html(400, errorPage('This link has expired (links last 14 days). Please reject the review from the admin page instead.'));
+    }
     if (error || !data || data === 'not_found') {
       return {
         statusCode: 400,
@@ -60,6 +68,10 @@ export const handler = async (event) => {
       headers: { 'Content-Type': 'text/html' },
       body: errorPage('A server error occurred. Please try again or contact support.'),
     };
+  }
+
+  if (data === 'expired') {
+    return html(400, errorPage('This link has expired (links last 14 days). Please approve the review from the admin page instead.'));
   }
 
   if (data === 'not_found') {
@@ -159,7 +171,7 @@ async function sendNotification(token) {
 
   const profileUrl = `${SITE_URL}/trainers/${trainer_id}`;
   const firstName  = reviewer_name ? reviewer_name.trim().split(/\s+/)[0] : 'there';
-  const html       = buildApprovalEmail(firstName, trainer_name, profileUrl);
+  const html       = buildApprovalEmail(escapeHtml(firstName), escapeHtml(trainer_name), profileUrl);
 
   console.log('[approve-review] notification: sending via Resend | review_id:', review_id);
 
@@ -287,7 +299,35 @@ function buildApprovalEmail(firstName, trainerName, profileUrl) {
 </html>`;
 }
 
+function confirmPage(token, action) {
+  const isReject = action === 'reject';
+  const accent   = isReject ? '#c0392b' : '#3ab54a';
+  const heading  = isReject ? 'Reject & delete this review?' : 'Approve this review?';
+  const desc     = isReject
+    ? 'The review will be permanently deleted and will not appear on any profile.'
+    : 'The review will go live on the trainer\'s profile and count towards their BMP score.';
+  const btn      = isReject ? 'Confirm — Reject & Delete' : 'Confirm — Approve Review';
+  return `<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>${heading} — CoachCards</title></head>
+<body style="margin:0;padding:0;background:#f7f9f7;font-family:'Helvetica Neue',Arial,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;">
+  <div style="background:white;border-radius:20px;padding:40px;max-width:420px;width:90%;text-align:center;box-shadow:0 8px 40px rgba(0,0,0,0.08);">
+    <div style="font-size:22px;font-weight:800;color:#0d1a0e;margin-bottom:10px;">${heading}</div>
+    <div style="font-size:14px;color:#7a8f7c;line-height:1.7;margin-bottom:24px;">${desc}</div>
+    <form method="POST">
+      <input type="hidden" name="token" value="${escapeHtml(token)}">
+      <input type="hidden" name="action" value="${action}">
+      <button type="submit" style="width:100%;padding:14px;background:${accent};color:white;border:none;border-radius:10px;font-weight:700;font-size:15px;cursor:pointer;font-family:inherit;">${btn}</button>
+    </form>
+    <a href="https://coachcards.co.uk/admin" style="display:block;margin-top:14px;font-size:13px;color:#7a8f7c;text-decoration:none;">Open the admin page instead</a>
+  </div>
+</body>
+</html>`;
+}
+
 function successPage(reviewerName) {
+  reviewerName = escapeHtml(reviewerName);
   return `<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -328,6 +368,7 @@ function alreadyApprovedPage() {
 }
 
 function rejectedPage(reviewerName) {
+  reviewerName = escapeHtml(reviewerName);
   return `<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

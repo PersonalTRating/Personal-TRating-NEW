@@ -1,16 +1,15 @@
-import { createClient } from '@supabase/supabase-js';
+import { UUID_RE, escapeHtml, serviceClient } from '../lib/server.js';
 
 export const handler = async (event) => {
   const qs     = event.queryStringParameters ?? {};
-  const token  = qs.token;
-  const action = qs.action || 'uphold';
-
-  if (!token) {
-    return { statusCode: 400, headers: { 'Content-Type': 'text/html' }, body: errorPage('Invalid appeal link.') };
-  }
+  const token  = qs.token ?? '';
+  const action = qs.action === 'remove' ? 'remove' : 'uphold';
 
   // ── GET: show confirmation page with notes field ──────────────────────
   if (event.httpMethod !== 'POST') {
+    if (!UUID_RE.test(token)) {
+      return { statusCode: 400, headers: { 'Content-Type': 'text/html' }, body: errorPage('Invalid appeal link.') };
+    }
     return {
       statusCode: 200,
       headers: { 'Content-Type': 'text/html' },
@@ -19,15 +18,22 @@ export const handler = async (event) => {
   }
 
   // ── POST: execute the action ──────────────────────────────────────────
-  const params = new URLSearchParams(event.body ?? '');
-  const notes  = params.get('notes')?.trim() ?? '';
-  const pToken = params.get('token') ?? token;
-  const pAction = params.get('action') ?? action;
+  const params  = new URLSearchParams(event.body ?? '');
+  const notes   = (params.get('notes')?.trim() ?? '').slice(0, 2000);
+  const pToken  = params.get('token') ?? token;
+  const pAction = params.get('action') === 'remove' ? 'remove' : 'uphold';
+  if (!UUID_RE.test(pToken)) {
+    return { statusCode: 400, headers: { 'Content-Type': 'text/html' }, body: errorPage('Invalid appeal link.') };
+  }
 
-  const supabase = createClient(
-    process.env.PUBLIC_SUPABASE_URL,
-    process.env.PUBLIC_SUPABASE_ANON_KEY
-  );
+  // Remove / uphold are server-only: call them with the service key.
+  const supabase = serviceClient();
+  if (!supabase) {
+    console.error('[action-appeal] SUPABASE_SERVICE_ROLE_KEY not set');
+    return { statusCode: 500, headers: { 'Content-Type': 'text/html' }, body: errorPage('A server error occurred.') };
+  }
+  const expiredPage = () => ({ statusCode: 400, headers: { 'Content-Type': 'text/html' },
+    body: errorPage('This appeal link has expired (links last 14 days). Please contact the trainer or action it from the database.') });
 
   if (pAction === 'remove') {
     let data, error;
@@ -37,6 +43,7 @@ export const handler = async (event) => {
       console.log('[action-appeal] remove threw:', e.message);
       return { statusCode: 500, headers: { 'Content-Type': 'text/html' }, body: errorPage('A server error occurred.') };
     }
+    if (data === 'expired') return expiredPage();
     if (error || !data || data === 'not_found') {
       return { statusCode: 400, headers: { 'Content-Type': 'text/html' }, body: errorPage('This appeal has already been actioned or the link is invalid.') };
     }
@@ -51,6 +58,7 @@ export const handler = async (event) => {
     console.log('[action-appeal] uphold threw:', e.message);
     return { statusCode: 500, headers: { 'Content-Type': 'text/html' }, body: errorPage('A server error occurred.') };
   }
+  if (data === 'expired') return expiredPage();
   if (error || !data || data === 'not_found') {
     return { statusCode: 400, headers: { 'Content-Type': 'text/html' }, body: errorPage('This appeal has already been actioned or the link is invalid.') };
   }
@@ -85,7 +93,7 @@ function confirmPage(token, action) {
     <div style="padding:28px 36px;">
       <p style="font-size:0.9rem;color:#3a4a3b;line-height:1.7;margin:0 0 1.5rem;">${desc}</p>
       <form method="POST">
-        <input type="hidden" name="token"  value="${token}">
+        <input type="hidden" name="token"  value="${escapeHtml(token)}">
         <input type="hidden" name="action" value="${action}">
         <label style="display:block;font-size:0.78rem;font-weight:700;color:#111311;margin-bottom:0.4rem;">${notesLabel}</label>
         <textarea name="notes" rows="4" placeholder="Optional — will appear in the trainer's notification…"
@@ -103,6 +111,7 @@ function confirmPage(token, action) {
 }
 
 function removedPage(reviewerName) {
+  reviewerName = escapeHtml(reviewerName);
   return `<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -121,6 +130,7 @@ function removedPage(reviewerName) {
 }
 
 function upheldPage(reviewerName) {
+  reviewerName = escapeHtml(reviewerName);
   return `<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
