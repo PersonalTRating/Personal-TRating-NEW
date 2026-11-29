@@ -18,6 +18,7 @@ export const GET: APIRoute = async () => {
   const { data: trainers } = await supabase
     .from('trainers')
     .select('id')
+    .eq('is_active', true) // hidden trainers have no public page, so keep them out of the sitemap
     .order('bmp_score', { ascending: false });
 
   const trainerUrls = (trainers ?? []).map(t => ({
