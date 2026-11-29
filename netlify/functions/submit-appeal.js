@@ -51,8 +51,8 @@ export const handler = async (event) => {
 
   const removeUrl   = `${SITE_URL}/.netlify/functions/action-appeal?token=${rv.appeal_token}&action=remove`;
   const upholdUrl   = `${SITE_URL}/.netlify/functions/action-appeal?token=${rv.appeal_token}&action=uphold`;
-  const r           = Math.max(0, Math.min(5, Math.round(rv.rating ?? 0)));
-  const stars       = '★'.repeat(r) + '☆'.repeat(5 - r);
+  // Same conversion as everywhere else: stored 1–5 rating × 20, rounded (4.35 → 87%).
+  const bmpPct      = Math.round((rv.rating ?? 0) * 20);
   const trainerName = rv.trainers?.name ?? 'A trainer';
   const reasonHtml  = reason
     ? `<div style="background:#fff8e1;border-left:3px solid #f59e0b;padding:1rem 1.25rem;border-radius:0 8px 8px 0;margin:1.25rem 0;">
@@ -79,7 +79,7 @@ export const handler = async (event) => {
       </p>
       <div style="background:#f4f6f4;border-radius:12px;padding:1.25rem 1.5rem;margin-bottom:0.5rem;">
         <div style="font-size:0.7rem;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#3ab54a;margin-bottom:0.5rem;">The Review</div>
-        <div style="font-size:1rem;color:#f59e0b;letter-spacing:2px;margin-bottom:0.5rem;">${stars}</div>
+        <div style="font-size:1rem;font-weight:800;color:#0d1a0e;margin-bottom:0.5rem;">BMP ${bmpPct}%</div>
         <div style="font-size:0.9rem;color:#1c1c1e;line-height:1.7;font-style:italic;">"${escapeHtml(rv.review_text)}"</div>
         <div style="font-size:0.75rem;color:#7a8f7c;margin-top:0.5rem;">— ${escapeHtml(rv.reviewer_name)}</div>
       </div>

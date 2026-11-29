@@ -364,8 +364,10 @@
   }
 
   // ── Render helpers ────────────────────────────────────────────────────────
-  function stars(n: number) {
-    return '★'.repeat(n) + '☆'.repeat(5 - n);
+  // Same conversion as the review form, emails and profile cards: stored 1–5
+  // rating × 20, rounded (4.35 → 87%). The old ★ display truncated decimals.
+  function bmpPct(rating: number) {
+    return `${Math.round((rating || 0) * 20)}%`;
   }
 
   function timeAgo(iso: string) {
@@ -392,7 +394,7 @@
           <div class="rev-meta">
             <div class="rev-header">
               <span class="rev-name">${r.reviewer_name}</span>
-              <span class="rev-rating">${stars(r.rating)}</span>
+              <span class="rev-rating">BMP ${bmpPct(r.rating)}</span>
               <span class="rev-trainer">→ ${trainerName}</span>
             </div>
             <div class="rev-text">"${r.review_text}"</div>
@@ -419,7 +421,7 @@
         <div class="approved-row">
           <span class="approved-check"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></span>
           <div class="approved-info">
-            <div class="approved-name">${r.reviewer_name} — ${'★'.repeat(r.rating)}</div>
+            <div class="approved-name">${r.reviewer_name} — BMP ${bmpPct(r.rating)}</div>
             <div class="approved-trainer">For ${trainerName} · "${r.review_text.slice(0, 80)}${r.review_text.length > 80 ? '…' : ''}"</div>
           </div>
           <div class="approved-date">${date}</div>

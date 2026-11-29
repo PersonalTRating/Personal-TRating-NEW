@@ -524,9 +524,9 @@ const specialtyIcon = trainer.specialty ? (specialtyIconSvg[trainer.specialty] ?
         <!-- BMP Slider -->
         <div class="bmp-heading">Body Muscle Percentage (BMP) Rating</div>
         <div class="bmp-pct-display">
-          <span class="bmp-pct-num" id="bmp-pct">0</span><span class="bmp-pct-sym">%</span>
+          <span class="bmp-pct-num" id="bmp-pct">–</span><span class="bmp-pct-sym">%</span>
         </div>
-        <input type="range" id="bmp-slider" class="bmp-slider" min="0" max="100" value="0" step="1">
+        <input type="range" id="bmp-slider" class="bmp-slider" min="20" max="100" value="20" step="1" aria-label="BMP rating, 20 to 100 percent">
         <div class="bmp-dbs-wrap">
           <div class="bmp-dbs" id="bmp-dbs"></div>
         </div>
@@ -760,15 +760,21 @@ const specialtyIcon = trainer.specialty ? (specialtyIconSvg[trainer.specialty] ?
     if (trainer) {
       logoLink.href = '/dashboard';
       applyIntroState('activated');
-      // Block the review form entirely for trainers
+      // Block the review form entirely for trainers (any trainer, any profile,
+      // including their own). The card must be made visible, otherwise the
+      // REVIEW button scrolls to a hidden section and looks like it does nothing.
       if (formState) {
         formState.innerHTML = `
-          <div style="padding:3rem 2rem;text-align:center;">
+          <div id="rv-trainer-block" style="padding:3rem 2rem;text-align:center;">
             <div style="margin-bottom:1rem;display:flex;justify-content:center;"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><line x1="9" y1="9" x2="15" y2="15"/><line x1="15" y1="9" x2="9" y2="15"/></svg></div>
-            <h3 style="font-family:'Playfair Display',serif;font-size:1.3rem;font-weight:700;color:var(--text);margin-bottom:0.75rem;">Trainers can't leave reviews</h3>
-            <p style="color:var(--muted);font-size:0.9rem;line-height:1.7;margin-bottom:1.5rem;">Only verified clients can review personal trainers on CoachCards.</p>
-            <a href="/dashboard" style="display:inline-flex;align-items:center;gap:0.5rem;background:#3ab54a;color:white;padding:0.75rem 1.5rem;border-radius:8px;font-weight:700;font-size:0.875rem;text-decoration:none;">← Back to Dashboard</a>
+            <h3 style="font-family:'Playfair Display',serif;font-size:1.3rem;font-weight:700;color:var(--text);margin-bottom:0.75rem;">Reviews can only be left from a client account</h3>
+            <p style="color:var(--muted);font-size:0.9rem;line-height:1.7;margin-bottom:1.5rem;">You're signed in as a trainer. Sign in with a client account, or create a free client account, to review ${trainerName}.</p>
+            <div style="display:flex;flex-wrap:wrap;gap:0.6rem;justify-content:center;">
+              <a href="/signout" style="display:inline-flex;align-items:center;gap:0.5rem;background:#3ab54a;color:white;padding:0.75rem 1.5rem;border-radius:8px;font-weight:700;font-size:0.875rem;text-decoration:none;">Sign out to use a client account</a>
+              <a href="/dashboard" style="display:inline-flex;align-items:center;gap:0.5rem;background:white;color:var(--text);border:1px solid #dde8de;padding:0.75rem 1.5rem;border-radius:8px;font-weight:700;font-size:0.875rem;text-decoration:none;">← Back to Dashboard</a>
+            </div>
           </div>`;
+        formState.style.display = 'block';
       }
     } else {
       const { data: client } = await supabase
@@ -823,12 +829,13 @@ const specialtyIcon = trainer.specialty ? (specialtyIconSvg[trainer.specialty] ?
   }
 
   // ── BMP Slider ─────────────────────────────────────────────────────────────
-  let selectedRating = 0; // percentage 0-100
-  let sliderTouched  = false; // 0% is a valid rating once the reviewer has moved the slider
-
-  // Stored rating is on a 1–5 star scale (what BMP uses). The slider is 0–100%:
-  // 20–100% map exactly as before (÷ 20, so 90% = 4.5 stars); the lowest band
-  // 0–20% is stored as 1 star, so every slider position can be submitted.
+  // Stored rating is on a 1–5 scale (what BMP uses) and is shown everywhere as
+  // Math.round(rating × 20)%. The slider runs 20–100% in 1% steps (20% = 1 star),
+  // so pct ÷ 20 is stored exactly and the value picked is the value shown in
+  // /admin, emails and on the profile (e.g. 87% → 4.35 → 87%).
+  const MIN_PCT = 20;
+  let selectedRating = MIN_PCT; // percentage 20-100
+  let sliderTouched  = false;   // the reviewer must move the slider before submitting
   const pctToStars = (pct: number): number => Math.min(5, Math.max(1, pct / 20));
 
   const slider     = document.getElementById('bmp-slider') as HTMLInputElement;
@@ -839,7 +846,7 @@ const specialtyIcon = trainer.specialty ? (specialtyIconSvg[trainer.specialty] ?
   bmpDbsEl.innerHTML = _bmpDumbbell(0);
 
   function bmpLabel(pct: number): string {
-    if (pct === 0 && !sliderTouched) return 'Drag the slider to rate';
+    if (!sliderTouched) return 'Drag the slider to rate';
     if (pct <= 20)  return 'Needs Improvement';
     if (pct <= 40)  return 'Below Average';
     if (pct <= 60)  return 'Average';
@@ -848,11 +855,13 @@ const specialtyIcon = trainer.specialty ? (specialtyIconSvg[trainer.specialty] ?
     return 'Outstanding! 🎉';
   }
 
+  // The track fill follows the thumb, which now travels 20→100 across the width.
   function updateSliderTrack(pct: number) {
-    slider.style.background = `linear-gradient(to right, var(--green) 0%, var(--green) ${pct}%, #dde8de ${pct}%, #dde8de 100%)`;
+    const fill = sliderTouched ? ((pct - MIN_PCT) / (100 - MIN_PCT)) * 100 : 0;
+    slider.style.background = `linear-gradient(to right, var(--green) 0%, var(--green) ${fill}%, #dde8de ${fill}%, #dde8de 100%)`;
   }
 
-  slider.addEventListener('input', () => {
+  function onSliderSet() {
     selectedRating         = parseInt(slider.value);
     sliderTouched          = true;
     pctDisplay.textContent = String(selectedRating);
@@ -862,9 +871,12 @@ const specialtyIcon = trainer.specialty ? (specialtyIconSvg[trainer.specialty] ?
       ? `<img src="${_sliderFs}" alt="" width="1000" height="410" style="width:52px;height:auto;display:block;" loading="eager" decoding="async">`
       : _bmpDumbbell(selectedRating);
     updateSliderTrack(selectedRating);
-  });
+  }
+  slider.addEventListener('input', onSliderSet);
+  // Tapping the thumb at its starting 20% fires no 'input', so also accept a tap.
+  slider.addEventListener('pointerup', onSliderSet);
 
-  updateSliderTrack(0);
+  updateSliderTrack(MIN_PCT);
 
   // ── Anonymous toggle — live initials preview ───────────────────────────────
   const anonCheck   = document.getElementById('rv-anon')         as HTMLInputElement;
@@ -1019,8 +1031,15 @@ const specialtyIcon = trainer.specialty ? (specialtyIconSvg[trainer.specialty] ?
       return;
     }
 
-    if (rpcResult?.status === 'not_authenticated' || rpcResult?.status === 'not_a_client') {
-      // Should be unreachable given the frontend guards above, but handle defensively.
+    if (rpcResult?.status === 'not_a_client') {
+      // Trainer accounts (or accounts not yet activated) are refused by the database.
+      showError('Reviews can only be left from a client account. Sign in or create a free client account.');
+      submitBtn.textContent = 'Submit Review →';
+      submitBtn.disabled    = false;
+      return;
+    }
+
+    if (rpcResult?.status === 'not_authenticated') {
       showError('Your session has expired. Please sign in again.');
       submitBtn.textContent = 'Submit Review →';
       submitBtn.disabled    = false;
