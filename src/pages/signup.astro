@@ -702,6 +702,7 @@
           postcode:          postcodeDistrict, // older signup trigger reads this key
           specialty,
           cert,
+          coaching_type: coachingType || '', // in_person | online | hybrid, saved by the signup trigger
         },
       },
     });
@@ -754,19 +755,9 @@
           is_verified:   false,
         });
 
-        // Only send the welcome email if the insert actually succeeded.
-        // This prevents a duplicate send if the SELECT check above was blocked by RLS
-        // and the insert then failed on the unique constraint.
-        if (!insertError) {
-          fetch(`${import.meta.env.PUBLIC_SUPABASE_URL}/functions/v1/send-welcome-email`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${import.meta.env.PUBLIC_SUPABASE_ANON_KEY}`,
-            },
-            body: JSON.stringify({ record: { name: `${firstName} ${lastName}`.trim(), email } }),
-          }).catch(() => {});
-        }
+        // The welcome email is sent by the database (trigger cc_welcome_email_on_signup)
+        // when the trainer row is created; the browser no longer calls the edge function.
+        if (insertError) console.warn('[signup] fallback trainer insert failed:', insertError.message);
       }
     }
 

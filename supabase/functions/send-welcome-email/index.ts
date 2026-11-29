@@ -1,26 +1,42 @@
-const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY') ?? '';
-const FROM_ADDRESS   = 'CoachCards <hello@coachcards.co.uk>';
+// Called only by the database (trigger cc_welcome_email_on_signup), never by browsers.
+// "Verify JWT" is OFF for this function; instead every request must carry the shared
+// secret in the x-webhook-secret header (stored in Vault on the database side and as
+// the WELCOME_WEBHOOK_SECRET edge function secret here). No service-role key needed.
+const RESEND_API_KEY  = Deno.env.get('RESEND_API_KEY') ?? '';
+const WEBHOOK_SECRET  = (Deno.env.get('WELCOME_WEBHOOK_SECRET') ?? '').trim();
+const FROM_ADDRESS    = 'CoachCards <hello@coachcards.co.uk>';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+function safeEqual(a: string, b: string): boolean {
+  if (!a || !b || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+function escapeHtml(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+}
 
 Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders });
+  if (req.method !== 'POST') {
+    return new Response('Method not allowed', { status: 405 });
+  }
+  if (!WEBHOOK_SECRET || !safeEqual(req.headers.get('x-webhook-secret') ?? '', WEBHOOK_SECRET)) {
+    return new Response('Unauthorized', { status: 401 });
   }
 
   try {
     const payload = await req.json();
-    const record  = payload.record;
+    const record  = payload?.record;
+    const email   = typeof record?.email === 'string' ? record.email.trim() : '';
+    const name    = typeof record?.name  === 'string' ? record.name.trim().slice(0, 100) : '';
 
-    if (!record?.email || !record?.name) {
-      return new Response('Missing email or name', { status: 400, headers: corsHeaders });
+    if (!email || !name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return new Response('Missing email or name', { status: 400 });
     }
 
-    const firstName = record.name.split(' ')[0] || record.name;
-    const html = buildEmail(firstName, record.name);
+    const firstName = name.split(' ')[0] || name;
+    const html = buildEmail(escapeHtml(firstName), escapeHtml(name));
 
     const res = await fetch('https://api.resend.com/emails', {
       method:  'POST',
@@ -30,7 +46,7 @@ Deno.serve(async (req) => {
       },
       body: JSON.stringify({
         from:    FROM_ADDRESS,
-        to:      [record.email],
+        to:      [email],
         subject: `Welcome to CoachCards, ${firstName}!`,
         html,
       }),
@@ -39,15 +55,15 @@ Deno.serve(async (req) => {
     if (!res.ok) {
       const err = await res.text();
       console.error('Resend error:', err);
-      return new Response(err, { status: 500, headers: corsHeaders });
+      return new Response('send_failed', { status: 500 });
     }
 
     return new Response(JSON.stringify({ sent: true }), {
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json' },
     });
   } catch (e) {
     console.error(e);
-    return new Response(String(e), { status: 500, headers: corsHeaders });
+    return new Response('error', { status: 500 });
   }
 });
 
