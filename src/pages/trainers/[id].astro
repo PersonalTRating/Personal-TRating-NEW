@@ -1429,8 +1429,19 @@ const maskName = (name: string): string => {
       if (ownRow?.id === trainerId) return;
     }
 
-    await supabase.from('profile_views').insert({ trainer_id: trainerId });
-    localStorage.setItem(key, String(Date.now()));
+    // Recorded on the server: at most one view per visitor per trainer per day
+    // (profile_views no longer accepts writes from the browser).
+    try {
+      await fetch('/.netlify/functions/record-view', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(session ? { Authorization: `Bearer ${session.access_token}` } : {}),
+        },
+        body: JSON.stringify({ trainer_id: trainerId }),
+      });
+      localStorage.setItem(key, String(Date.now()));
+    } catch { /* a missed view is harmless */ }
   })();
 </script>
 
