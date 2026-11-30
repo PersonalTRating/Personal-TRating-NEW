@@ -731,6 +731,40 @@ const specialtyIcon = trainer.specialty ? (specialtyIconSvg[trainer.specialty] ?
     if (subEl) subEl.textContent = subText;
   }
 
+  // One-time, easy-to-dismiss heads-up that reviews are checked. Shown to a client
+  // the first time the review form opens; never again on this browser once closed.
+  function showAuthenticityNotice() {
+    const KEY = 'cc_review_check_notice_v1';
+    try { if (localStorage.getItem(KEY)) return; } catch { return; }
+    const wrap = document.createElement('div');
+    wrap.id = 'rv-check-notice';
+    wrap.setAttribute('role', 'dialog');
+    wrap.setAttribute('aria-modal', 'true');
+    wrap.setAttribute('aria-labelledby', 'rv-check-title');
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:1rem;background:rgba(13,26,14,0.45);';
+    wrap.innerHTML = `
+      <div style="position:relative;max-width:420px;width:100%;background:white;border-radius:16px;padding:1.75rem 1.5rem 1.4rem;box-shadow:0 20px 50px rgba(0,0,0,0.25);font-family:'Manrope',sans-serif;">
+        <button type="button" data-close aria-label="Close" style="position:absolute;top:0.6rem;right:0.7rem;background:none;border:none;font-size:1.5rem;line-height:1;color:#9ca3af;cursor:pointer;padding:0.25rem;">&times;</button>
+        <div style="display:flex;justify-content:center;margin-bottom:0.8rem;"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#3ab54a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg></div>
+        <h3 id="rv-check-title" style="font-family:'Playfair Display',serif;font-size:1.2rem;font-weight:700;color:#0d1a0e;text-align:center;margin:0 0 0.6rem;">Every review is checked</h3>
+        <p style="font-size:0.88rem;color:#4b5b4d;line-height:1.65;text-align:center;margin:0 0 1.2rem;">To keep CoachCards rankings fair, our team checks every review for authenticity before it goes live, including account and device details. Genuine reviews from real clients are always welcome.</p>
+        <button type="button" data-close style="display:block;width:100%;background:#3ab54a;color:white;border:none;border-radius:10px;padding:0.8rem;font-weight:700;font-size:0.92rem;cursor:pointer;">Got it</button>
+      </div>`;
+    const close = () => {
+      try { localStorage.setItem(KEY, '1'); } catch {}
+      document.removeEventListener('keydown', onKey);
+      wrap.remove();
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    wrap.addEventListener('click', (e) => {
+      const t = e.target as HTMLElement;
+      if (t === wrap || t.closest('[data-close]')) close();
+    });
+    document.addEventListener('keydown', onKey);
+    document.body.appendChild(wrap);
+    (wrap.querySelector('button:last-of-type') as HTMLButtonElement | null)?.focus();
+  }
+
   const formState = document.getElementById('rv-form-state') as HTMLElement;
   if (!user) {
     applyIntroState('new');
@@ -819,6 +853,7 @@ const specialtyIcon = trainer.specialty ? (specialtyIconSvg[trainer.specialty] ?
           }
         } else {
           if (formState) formState.style.display = 'block';
+          showAuthenticityNotice();
         }
       } else {
         // Logged in but no client record — needs activation before reviewing
