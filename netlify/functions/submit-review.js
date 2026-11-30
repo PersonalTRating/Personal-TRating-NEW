@@ -12,7 +12,8 @@
  * 2. Reads the new review's token with the service key and emails the admin the
  *    approve / reject links. The token never reaches the browser.
  */
-import { SITE_URL, UUID_RE, escapeHtml, json, bearer, userClient, serviceClient, sendAdminEmail } from '../lib/server.js';
+import { SITE_URL, UUID_RE, escapeHtml, json, bearer, userClient, serviceClient, sendAdminEmail, requestFingerprint } from '../lib/server.js';
+import { computeReviewFlags, flagsEmailHtml } from '../lib/reviewFlags.js';
 
 const COLOR_RE = /^#[0-9a-f]{3,8}$/i;
 
@@ -67,6 +68,19 @@ export const handler = async (event) => {
     console.error('[submit-review] SUPABASE_SERVICE_ROLE_KEY missing — admin email not sent');
     return json(200, { status: 'ok' });
   }
+  // Private one-way device/network fingerprint, for the admin warning signs.
+  const fp = requestFingerprint(event);
+  if (fp) {
+    const { error: sigErr } = await svc.from('cc_review_signals')
+      .insert({ review_id: data.review_id, net_hash: fp.netHash, device_hash: fp.deviceHash });
+    if (sigErr) console.error('[submit-review] signal not saved:', sigErr.code, sigErr.message);
+  }
+
+  let flags = [];
+  try { flags = (await computeReviewFlags(svc, [data.review_id]))[data.review_id] ?? []; }
+  catch (err) { console.error('[submit-review] flags failed:', err?.message); }
+  const hasHigh = flags.some((x) => x.level === 'high');
+
   const { data: rv, error: rvErr } = await svc
     .from('reviews')
     .select('approval_token, reviewer_name, rating, review_text, trainer_id, trainers(name)')
@@ -83,7 +97,7 @@ export const handler = async (event) => {
   const trainerName = rv.trainers?.name ?? 'Trainer';
 
   await sendAdminEmail({
-    subject: `⏳ New Review Pending — ${trainerName}`,
+    subject: `${hasHigh ? '⚠️ CHECK — ' : '⏳ '}New Review Pending — ${trainerName}`,
     idempotencyKey: `coachcards-new-review-${data.review_id}`,
     html: `<!DOCTYPE html>
 <html lang="en">
@@ -97,6 +111,7 @@ export const handler = async (event) => {
     <div style="background:white;padding:32px;border:1px solid #e0e8e1;border-top:none;">
       <div style="font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#7a8f7c;margin-bottom:4px;">Trainer</div>
       <div style="font-size:18px;font-weight:800;color:#0d1a0e;margin-bottom:24px;">${escapeHtml(trainerName)}</div>
+      ${flagsEmailHtml(flags, escapeHtml)}
       <div style="background:#f7f9f7;border:1px solid #e0e8e1;border-radius:12px;padding:16px 20px;margin-bottom:16px;">
         <div style="font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#7a8f7c;margin-bottom:8px;">Reviewer</div>
         <div style="font-size:15px;font-weight:700;color:#0d1a0e;">${escapeHtml(rv.reviewer_name)}</div>

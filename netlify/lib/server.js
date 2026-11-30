@@ -3,6 +3,7 @@
  * Tokens are only ever read here, server-side, with the service key.
  */
 import { createClient } from '@supabase/supabase-js';
+import { createHmac } from 'node:crypto';
 
 export const SITE_URL    = 'https://www.coachcards.co.uk'; // fixed value: the SITE_URL env var pointed at the old, dead domain
 export const ADMIN_EMAIL = 'modernisetraders@hotmail.com';
@@ -37,6 +38,33 @@ export function serviceClient() {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? '';
   if (!key) return null;
   return createClient(process.env.PUBLIC_SUPABASE_URL, key, { auth: { persistSession: false } });
+}
+
+/**
+ * One-way fingerprints of the caller, for spotting one person behind several
+ * accounts. Never reversible, never sent to a browser.
+ *   netHash    — same network (IP address: household wifi, office, or a shared mobile network)
+ *   deviceHash — same device (IP address + browser)
+ * Returns null if no secret is configured.
+ */
+export function requestFingerprint(event) {
+  const secret = process.env.VIEW_HASH_SECRET || '';
+  if (!secret) return null;
+  const h  = event.headers ?? {};
+  const ip = h['x-nf-client-connection-ip'] || String(h['x-forwarded-for'] || '').split(',')[0].trim() || 'unknown';
+  const ua = String(h['user-agent'] || '').slice(0, 300);
+  const mac = (s) => createHmac('sha256', secret).update(s).digest('hex');
+  return { netHash: mac(`net|${ip}`), deviceHash: mac(`dev|${ip}|${ua}`) };
+}
+
+/** Admin check for functions called from /admin: verified session of the admin email. */
+export async function requireAdmin(svc, event) {
+  const jwt = bearer(event);
+  if (!jwt) return null;
+  const { data, error } = await svc.auth.getUser(jwt);
+  const u = data?.user;
+  if (error || !u || !u.email_confirmed_at || String(u.email).toLowerCase() !== ADMIN_EMAIL) return null;
+  return u;
 }
 
 /** Sends an email to the admin through Resend. Never throws. */

@@ -87,6 +87,14 @@
   .rev-trainer { font-size:0.75rem; font-weight:700; color:var(--green-dark); background:var(--green-light); padding:0.18rem 0.6rem; border-radius:20px; }
   .rev-text { font-size:0.84rem; color:#3d4e3f; line-height:1.65; margin-bottom:0.4rem; }
   .rev-date { font-size:0.72rem; color:var(--muted); }
+  .flags { display:flex; flex-wrap:wrap; gap:0.3rem; margin-top:0.4rem; }
+  .flag { font-size:0.68rem; font-weight:700; padding:0.15rem 0.5rem; border-radius:999px; border:1px solid; line-height:1.4; }
+  .flag-high   { color:#b42318; background:#fef3f2; border-color:#fecdca; }
+  .flag-medium { color:#b54708; background:#fffaeb; border-color:#fedf89; }
+  .flag-low    { color:#475467; background:#f9fafb; border-color:#eaecf0; }
+  .flag-info   { color:#98a2b3; background:transparent; border-color:#eaecf0; font-weight:500; }
+  .flag-none   { color:#027a48; background:#ecfdf3; border-color:#abefc6; }
+  .flags-loading { font-size:0.68rem; color:var(--muted); }
   .rev-actions { display:flex; gap:0.6rem; flex-shrink:0; align-items:flex-start; padding-top:0.15rem; }
   .btn-approve {
     padding:0.55rem 1.1rem; background:var(--green); color:white;
@@ -325,6 +333,43 @@
   let pendingReviews: Review[]  = [];
   let approvedReviews: Review[] = [];
 
+  // Reviewer names and review text are written by the public — always escape.
+  const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]);
+  const safeColor = (c: unknown, fallback: string) => /^#[0-9a-f]{3,8}$/i.test(String(c ?? '')) ? String(c) : fallback;
+
+  // ── Warning signs (flags, never blocks) ───────────────────────────────────
+  type Flag = { level: 'high' | 'medium' | 'low' | 'info'; text: string };
+  let flagsById: Record<string, Flag[]> = {};
+  let flagsLoaded = false;
+
+  function flagsHtml(id: string) {
+    if (!flagsLoaded) return `<div class="flags"><span class="flags-loading">Checking warning signs…</span></div>`;
+    const f = flagsById[id];
+    if (!f) return '';
+    const real = f.filter(x => x.level !== 'info');
+    const chips = f.map(x => `<span class="flag flag-${x.level}" title="${x.level}">${x.level === 'info' ? '' : '⚠ '}${esc(x.text)}</span>`).join('');
+    return `<div class="flags">${real.length ? '' : '<span class="flag flag-none">No warning signs</span>'}${chips}</div>`;
+  }
+
+  async function loadFlags() {
+    const ids = [...pendingReviews, ...approvedReviews].map(r => r.id);
+    if (!ids.length) { flagsLoaded = true; return; }
+    try {
+      const { data: { session: s } } = await supabase.auth.getSession();
+      const res = await fetch('/.netlify/functions/review-flags', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${s?.access_token ?? ''}` },
+        body: JSON.stringify({ reviewIds: ids }),
+      });
+      if (res.ok) flagsById = (await res.json()).flags ?? {};
+      else console.warn('[admin] warning signs unavailable:', res.status);
+    } catch (e) { console.warn('[admin] warning signs unavailable', e); }
+    flagsLoaded = true;
+    renderPending();
+    renderApproved();
+  }
+
   async function loadAll() {
     const [pendingRes, approvedRes, approvedTodayRes] = await Promise.all([
       supabase
@@ -361,6 +406,7 @@
 
     renderPending();
     renderApproved();
+    loadFlags();
   }
 
   // ── Render helpers ────────────────────────────────────────────────────────
@@ -389,16 +435,17 @@
     el.innerHTML = pendingReviews.map(r => {
       const trainerName = (r.trainers as any)?.name ?? 'Unknown Trainer';
       return `
-        <div class="review-row" id="row-${r.id}">
-          <div class="rev-avatar" style="background:${r.reviewer_avatar_bg};color:${r.reviewer_avatar_color};">${r.reviewer_initials}</div>
+        <div class="review-row" id="row-${esc(r.id)}">
+          <div class="rev-avatar" style="background:${safeColor(r.reviewer_avatar_bg, '#eaf7ec')};color:${safeColor(r.reviewer_avatar_color, '#2a9438')};">${esc(r.reviewer_initials)}</div>
           <div class="rev-meta">
             <div class="rev-header">
-              <span class="rev-name">${r.reviewer_name}</span>
+              <span class="rev-name">${esc(r.reviewer_name)}</span>
               <span class="rev-rating">BMP ${bmpPct(r.rating)}</span>
-              <span class="rev-trainer">→ ${trainerName}</span>
+              <span class="rev-trainer">→ ${esc(trainerName)}</span>
             </div>
-            <div class="rev-text">"${r.review_text}"</div>
+            <div class="rev-text">"${esc(r.review_text)}"</div>
             <div class="rev-date">Submitted ${timeAgo(r.created_at)}</div>
+            ${flagsHtml(r.id)}
           </div>
           <div class="rev-actions">
             <button class="btn-approve" id="approve-${r.id}" onclick="approveReview('${r.id}')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;margin-right:4px"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>Approve</button>
@@ -421,8 +468,9 @@
         <div class="approved-row">
           <span class="approved-check"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></span>
           <div class="approved-info">
-            <div class="approved-name">${r.reviewer_name} — BMP ${bmpPct(r.rating)}</div>
-            <div class="approved-trainer">For ${trainerName} · "${r.review_text.slice(0, 80)}${r.review_text.length > 80 ? '…' : ''}"</div>
+            <div class="approved-name">${esc(r.reviewer_name)} — BMP ${bmpPct(r.rating)}</div>
+            <div class="approved-trainer">For ${esc(trainerName)} · "${esc(r.review_text.slice(0, 80))}${r.review_text.length > 80 ? '…' : ''}"</div>
+            ${flagsHtml(r.id)}
           </div>
           <div class="approved-date">${date}</div>
         </div>`;

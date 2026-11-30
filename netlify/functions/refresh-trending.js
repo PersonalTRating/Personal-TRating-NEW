@@ -77,6 +77,14 @@ export const handler = async (event) => {
 
   console.log(`[refresh-trending] Refreshed ${count} trainers`);
 
+  // Keep the private review warning-sign fingerprints for 180 days only.
+  const cutoff = new Date(Date.now() - 180 * 864e5).toISOString();
+  const [{ error: e1 }, { error: e2 }] = await Promise.all([
+    supabase.from('cc_review_signals').delete().lt('created_at', cutoff),
+    supabase.from('cc_trainer_signals').delete().lt('last_seen', cutoff),
+  ]);
+  if (e1 || e2) console.warn('[refresh-trending] fingerprint clean-up failed:', e1?.message || e2?.message);
+
   // ── 4. Trigger Netlify rebuild ────────────────────────────────────────────
   if (!BUILD_HOOK_URL) {
     console.warn('[refresh-trending] NETLIFY_BUILD_HOOK_URL not set — skipping rebuild');

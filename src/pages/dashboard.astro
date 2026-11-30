@@ -2213,6 +2213,16 @@
     trainer = _retry;
   }
 
+  // Remember this trainer's network/device (one-way fingerprint, server-side) so the
+  // admin is warned if a review comes from the trainer's own device. Once per session.
+  if (trainer && !sessionStorage.getItem('_cc_seen')) {
+    sessionStorage.setItem('_cc_seen', '1');
+    fetch('/.netlify/functions/trainer-seen', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${session.access_token}` },
+    }).catch(() => {});
+  }
+
   if (!trainer) {
     // Check if they're a client user — clients belong on /account, not /dashboard.
     const { data: _clientRow } = await supabase
