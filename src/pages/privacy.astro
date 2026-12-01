@@ -66,7 +66,7 @@ import Layout from '../layouts/Layout.astro';
     This Privacy Policy explains what personal data CoachCards collects, why we collect it, how we use it,
     and the rights you have over it — in plain English, in full compliance with UK GDPR and the Data Protection Act 2018.
   </p>
-  <p class="effective-date">Effective date: 1 June 2026 &nbsp;·&nbsp; Governing law: England &amp; Wales</p>
+  <p class="effective-date">Effective date: 1 December 2026 &nbsp;·&nbsp; Governing law: England &amp; Wales</p>
 
   <div class="data-banner">
     <div class="data-banner-icon">🔒</div>
@@ -146,15 +146,18 @@ import Layout from '../layouts/Layout.astro';
     <h3>2.2 Client / Reviewer Data</h3>
     <ul>
       <li>Full name (as entered when submitting a Review)</li>
+      <li>Email address (used for the Client's account)</li>
       <li>Star rating and written testimonial</li>
       <li>Date and time of submission</li>
     </ul>
-    <p>Clients are not required to create an account. No email address is collected from Clients.</p>
+    <p>Clients create an account with their name and email address to leave a Review. Their email address is never shown publicly or to the Trainer.</p>
     <h3>2.3 Technical Data</h3>
     <ul>
       <li>IP address and browser type (collected automatically by our hosting infrastructure for security and fraud prevention)</li>
       <li>Approximate geolocation derived from browser permission (used solely to display local trainer results — <strong>not stored on our servers</strong>)</li>
       <li>Authentication session tokens stored in browser cookies for logged-in Trainer accounts</li>
+      <li>Review-check fingerprints: when a review is submitted, and when a Trainer opens their dashboard, our server creates two one-way coded fingerprints. One is made from the network (IP address), the other from the network plus the browser type. The IP address itself is not stored, and the fingerprints cannot be turned back into it. They are used only to spot possible fake or self-written reviews, for example a review sent from the same device as the Trainer. They are never shown publicly or to Trainers, and nothing is blocked automatically: our team checks any flagged review by hand.</li>
+      <li>Profile view counting: when someone views a Trainer profile, a one-way coded fingerprint made from the IP address, the browser and the date is used to count each visitor once per day. The IP address is not stored.</li>
     </ul>
     <h3>2.4 Data We Do Not Collect</h3>
     <p>
@@ -181,7 +184,7 @@ import Layout from '../layouts/Layout.astro';
       <li>Display your public trainer profile and ranking on the Platform</li>
       <li>Calculate your BMP Score from verified reviews</li>
       <li>Send account-related emails (sign-up confirmation, profile updates)</li>
-      <li>Detect and prevent fraud and abuse of the Platform</li>
+      <li>Detect and prevent fraud and abuse of the Platform, including checking reviews for signs that they are fake or written by the Trainer before they are approved</li>
       <li>Improve the Platform based on usage patterns</li>
     </ul>
     <p>
@@ -239,6 +242,7 @@ import Layout from '../layouts/Layout.astro';
       <li><strong>Trainer account data</strong> — retained for the duration of the account and deleted within 30 days of an account deletion request</li>
       <li><strong>Review content</strong> — retained while the Trainer account is active; may be kept in anonymised form after deletion for platform integrity purposes</li>
       <li><strong>Authentication logs</strong> — retained for up to 90 days for security and fraud prevention</li>
+      <li><strong>Review-check fingerprints</strong> — deleted automatically after 180 days, or straight away if the review or account is deleted</li>
       <li><strong>Geolocation data</strong> — not stored; processed transiently in-browser only and never transmitted to our servers</li>
     </ul>
     <p>
@@ -257,7 +261,7 @@ import Layout from '../layouts/Layout.astro';
     </p>
     <h3>8.2 Local Storage</h3>
     <p>
-      We use browser local storage to remember your dashboard preferences between sessions (such as last-seen review counts).
+      We use browser local storage to remember your dashboard preferences between sessions (such as last-seen review counts), and whether you've already seen a one-time notice, so it isn't shown again.
       This data is stored entirely on your device and is never transmitted to our servers.
     </p>
     <h3>8.3 No Tracking or Advertising Cookies</h3>
@@ -288,7 +292,7 @@ import Layout from '../layouts/Layout.astro';
       <a href="https://ico.org.uk" target="_blank" rel="noopener">ico.org.uk</a> &nbsp;·&nbsp; 0303 123 1113
     </div>
     <p style="margin-top:1.5rem;font-size:0.8rem;color:#9aaa9c;">
-      Last updated: 1 June 2026 · CoachCards operates in the United Kingdom.
+      Last updated: 1 December 2026 · CoachCards operates in the United Kingdom.
     </p>
   </div>
 
