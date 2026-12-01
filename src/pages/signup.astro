@@ -642,6 +642,43 @@
   (window as any)._resendTrainer = () => resendEmail(_tEmail, 't-resend-feedback');
   (window as any)._resendClient  = () => resendEmail(_cEmail, 'c-resend-feedback');
 
+  // ── Messages after submit ──────────────────────────────────────────────────
+  // The message boxes sit at the top of the form, but people press the button at
+  // the bottom — so bring the message into view instead of leaving them scrolled
+  // down, waiting. After a successful signup the form is hidden too, so the
+  // "check your email" message is the only thing on screen.
+  const _esc = (s: string) => s.replace(/[&<>"']/g, (c) =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+
+  function _bringIntoView(el: HTMLElement) {
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' });
+  }
+
+  function _showSignupDone(prefix: 't' | 'c') {
+    const form = document.getElementById(prefix === 't' ? 'trainer-signup-form' : 'client-signup-form') as HTMLElement;
+    const msg  = document.getElementById(`${prefix}-success-msg`) as HTMLElement;
+    form.style.display = 'none';
+    msg.style.display  = 'block';
+    _bringIntoView(msg);
+  }
+
+  // "Wrong email? Go back and fix it" — shows the form again, details still filled in.
+  (window as any)._editSignup = (prefix: 't' | 'c') => {
+    const form = document.getElementById(prefix === 't' ? 'trainer-signup-form' : 'client-signup-form') as HTMLElement;
+    const btn  = document.getElementById(`${prefix}-submit-btn`) as HTMLButtonElement;
+    document.getElementById(`${prefix}-success-msg`)!.style.display = 'none';
+    form.style.display = '';
+    btn.disabled = false;
+    btn.textContent = prefix === 't' ? 'Create My Free Profile →' : 'Create My Account →';
+    const emailInput = document.getElementById(`${prefix}-email`) as HTMLInputElement;
+    _bringIntoView(emailInput);
+    emailInput.focus({ preventScroll: true });
+  };
+
+  const _wrongEmailBtn = (prefix: 't' | 'c') =>
+    `<br><button type="button" onclick="window._editSignup('${prefix}')" style="margin-top:0.6rem;background:none;border:none;color:var(--muted);font-family:'Manrope',sans-serif;font-size:0.8rem;font-weight:600;cursor:pointer;text-decoration:underline;padding:0;">Wrong email address? Go back and fix it</button>`;
+
   // ── Trainer signup ─────────────────────────────────────────────────────────
   document.getElementById('trainer-signup-form')!.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -676,6 +713,7 @@
     if (!postcodeDistrict) {
       errorMsg.textContent   = POSTCODE_DISTRICT_ERROR;
       errorMsg.style.display = 'block';
+      _bringIntoView(errorMsg);
       submitBtn.textContent  = 'Create My Free Profile →';
       submitBtn.disabled     = false;
       return;
@@ -715,8 +753,9 @@
       (!authError && data.user?.identities?.length === 0);
 
     if (isDuplicateTrainer) {
-      successMsg.innerHTML = `<div style="text-align:center;padding:0.5rem 0;"><div style="font-size:2rem;margin-bottom:0.75rem;">📧</div><h3 style="font-family:'Playfair Display',serif;font-size:1.2rem;font-weight:900;color:var(--text);margin-bottom:0.6rem;">Email already registered</h3><p style="font-size:0.875rem;color:var(--muted);line-height:1.7;margin-bottom:1.25rem;">This email address is already associated with a CoachCards account. Would you like to sign in instead?</p><a href="/login" style="display:inline-block;background:var(--green);color:white;font-weight:700;font-size:0.875rem;text-decoration:none;padding:0.65rem 1.25rem;border-radius:8px;margin:0.25rem 0 0.5rem;">Sign in to your account →</a> &nbsp;·&nbsp; <a href="/login" style="color:var(--muted);font-size:0.85rem;text-decoration:underline;">Forgot password?</a></div>`;
+      successMsg.innerHTML = `<div style="text-align:center;padding:0.5rem 0;"><div style="font-size:2rem;margin-bottom:0.75rem;">📧</div><h3 style="font-family:'Playfair Display',serif;font-size:1.2rem;font-weight:900;color:var(--text);margin-bottom:0.6rem;">Email already registered</h3><p style="font-size:0.875rem;color:var(--muted);line-height:1.7;margin-bottom:1.25rem;">This email address is already associated with a CoachCards account. Would you like to sign in instead?</p><a href="/login" style="display:inline-block;background:var(--green);color:white;font-weight:700;font-size:0.875rem;text-decoration:none;padding:0.65rem 1.25rem;border-radius:8px;margin:0.25rem 0 0.5rem;">Sign in to your account →</a> &nbsp;·&nbsp; <a href="/forgot-password" style="color:var(--muted);font-size:0.85rem;text-decoration:underline;">Forgot password?</a></div>`;
       successMsg.style.display = 'block';
+      _bringIntoView(successMsg);
       submitBtn.textContent    = 'Already registered';
       submitBtn.disabled       = false;
       return;
@@ -725,6 +764,7 @@
     if (authError) {
       errorMsg.textContent   = authError.message;
       errorMsg.style.display = 'block';
+      _bringIntoView(errorMsg);
       submitBtn.textContent  = 'Create My Free Profile →';
       submitBtn.disabled     = false;
       return;
@@ -765,8 +805,8 @@
       window.location.href = '/dashboard';
     } else {
       _tEmail = email;
-      successMsg.innerHTML = `<strong>Check your email.</strong> A verification link is on its way to <strong>${email}</strong> — click it to activate your profile.<br><br><a href="/login" style="display:inline-block;background:var(--green);color:white;font-weight:700;font-size:0.875rem;text-decoration:none;padding:0.65rem 1.25rem;border-radius:8px;margin:0.25rem 0 0.5rem;">Sign in to your account →</a> &nbsp;·&nbsp; <a href="/login" style="color:var(--muted);font-size:0.85rem;text-decoration:underline;">Forgot password?</a><br><br><span id="t-resend-feedback" style="font-size:0.8rem;color:var(--green-dark);"></span><button onclick="window._resendTrainer()" style="margin-top:0.5rem;background:none;border:none;color:var(--green-dark);font-family:'Manrope',sans-serif;font-size:0.8rem;font-weight:700;cursor:pointer;text-decoration:underline;padding:0;">Didn't receive it? Resend email</button>`;
-      successMsg.style.display = 'block';
+      successMsg.innerHTML = `<strong>Check your email.</strong> A verification link is on its way to <strong>${_esc(email)}</strong> — click it to activate your profile.<br><br><a href="/login" style="display:inline-block;background:var(--green);color:white;font-weight:700;font-size:0.875rem;text-decoration:none;padding:0.65rem 1.25rem;border-radius:8px;margin:0.25rem 0 0.5rem;">Sign in to your account →</a> &nbsp;·&nbsp; <a href="/forgot-password" style="color:var(--muted);font-size:0.85rem;text-decoration:underline;">Forgot password?</a><br><br><span id="t-resend-feedback" style="font-size:0.8rem;color:var(--green-dark);"></span><button onclick="window._resendTrainer()" style="margin-top:0.5rem;background:none;border:none;color:var(--green-dark);font-family:'Manrope',sans-serif;font-size:0.8rem;font-weight:700;cursor:pointer;text-decoration:underline;padding:0;">Didn't receive it? Resend email</button>${_wrongEmailBtn('t')}`;
+      _showSignupDone('t');
       submitBtn.innerHTML     = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline;vertical-align:middle;margin-right:6px" aria-hidden="true"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg> Check your email';
 
       if (data.user) {
@@ -828,10 +868,11 @@
         ? `/login?redirect=${encodeURIComponent(_reviewDest)}`
         : '/login';
       const reviewNote = _reviewDest
-        ? `<p style="font-size:0.875rem;color:var(--muted);line-height:1.7;margin-bottom:1.25rem;">This email address is already associated with a CoachCards account. After signing in, you'll be taken straight to review <strong>${_reviewName}</strong>.</p>`
+        ? `<p style="font-size:0.875rem;color:var(--muted);line-height:1.7;margin-bottom:1.25rem;">This email address is already associated with a CoachCards account. After signing in, you'll be taken straight to review <strong>${_esc(_reviewName)}</strong>.</p>`
         : `<p style="font-size:0.875rem;color:var(--muted);line-height:1.7;margin-bottom:1.25rem;">This email address is already associated with a CoachCards account. Would you like to sign in instead?</p>`;
-      successMsg.innerHTML = `<div style="text-align:center;padding:0.5rem 0;"><div style="font-size:2rem;margin-bottom:0.75rem;">📧</div><h3 style="font-family:'Playfair Display',serif;font-size:1.2rem;font-weight:900;color:var(--text);margin-bottom:0.6rem;">Email already registered</h3>${reviewNote}<a href="${loginLink}" style="display:inline-block;background:var(--green);color:white;font-weight:700;font-size:0.875rem;text-decoration:none;padding:0.65rem 1.25rem;border-radius:8px;margin:0.25rem 0 0.5rem;">Sign in to your account →</a> &nbsp;·&nbsp; <a href="/login" style="color:var(--muted);font-size:0.85rem;text-decoration:underline;">Forgot password?</a></div>`;
+      successMsg.innerHTML = `<div style="text-align:center;padding:0.5rem 0;"><div style="font-size:2rem;margin-bottom:0.75rem;">📧</div><h3 style="font-family:'Playfair Display',serif;font-size:1.2rem;font-weight:900;color:var(--text);margin-bottom:0.6rem;">Email already registered</h3>${reviewNote}<a href="${loginLink}" style="display:inline-block;background:var(--green);color:white;font-weight:700;font-size:0.875rem;text-decoration:none;padding:0.65rem 1.25rem;border-radius:8px;margin:0.25rem 0 0.5rem;">Sign in to your account →</a> &nbsp;·&nbsp; <a href="/forgot-password" style="color:var(--muted);font-size:0.85rem;text-decoration:underline;">Forgot password?</a></div>`;
       successMsg.style.display = 'block';
+      _bringIntoView(successMsg);
       submitBtn.textContent    = 'Already registered';
       submitBtn.disabled       = false;
       return;
@@ -840,6 +881,7 @@
     if (authError) {
       errorMsg.textContent   = authError.message;
       errorMsg.style.display = 'block';
+      _bringIntoView(errorMsg);
       submitBtn.textContent  = 'Create My Account →';
       submitBtn.disabled     = false;
       return;
@@ -853,10 +895,10 @@
         ? `/login?redirect=${encodeURIComponent(_reviewDest)}`
         : '/login';
       const afterMsg = _reviewDest
-        ? `Once verified, <a href="${loginLink}" style="color:var(--green-dark);font-weight:700;">sign in here</a> and you'll be taken straight to review <strong>${_reviewName}</strong>.`
+        ? `Once verified, <a href="${loginLink}" style="color:var(--green-dark);font-weight:700;">sign in here</a> and you'll be taken straight to review <strong>${_esc(_reviewName)}</strong>.`
         : `Click the link in the email to activate your account, then sign in.`;
-      successMsg.innerHTML = `<strong>Check your email.</strong> A verification link is on its way to <strong>${email}</strong>. ${afterMsg}<br><br><a href="${loginLink}" style="display:inline-block;background:var(--green);color:white;font-weight:700;font-size:0.875rem;text-decoration:none;padding:0.65rem 1.25rem;border-radius:8px;margin:0.25rem 0 0.5rem;">Sign in to your account →</a> &nbsp;·&nbsp; <a href="/login" style="color:var(--muted);font-size:0.85rem;text-decoration:underline;">Forgot password?</a><br><br><span id="c-resend-feedback" style="font-size:0.8rem;color:var(--green-dark);"></span><button onclick="window._resendClient()" style="margin-top:0.5rem;background:none;border:none;color:var(--green-dark);font-family:'Manrope',sans-serif;font-size:0.8rem;font-weight:700;cursor:pointer;text-decoration:underline;padding:0;">Didn't receive it? Resend email</button>`;
-      successMsg.style.display = 'block';
+      successMsg.innerHTML = `<strong>Check your email.</strong> A verification link is on its way to <strong>${_esc(email)}</strong>. ${afterMsg}<br><br><a href="${loginLink}" style="display:inline-block;background:var(--green);color:white;font-weight:700;font-size:0.875rem;text-decoration:none;padding:0.65rem 1.25rem;border-radius:8px;margin:0.25rem 0 0.5rem;">Sign in to your account →</a> &nbsp;·&nbsp; <a href="/forgot-password" style="color:var(--muted);font-size:0.85rem;text-decoration:underline;">Forgot password?</a><br><br><span id="c-resend-feedback" style="font-size:0.8rem;color:var(--green-dark);"></span><button onclick="window._resendClient()" style="margin-top:0.5rem;background:none;border:none;color:var(--green-dark);font-family:'Manrope',sans-serif;font-size:0.8rem;font-weight:700;cursor:pointer;text-decoration:underline;padding:0;">Didn't receive it? Resend email</button>${_wrongEmailBtn('c')}`;
+      _showSignupDone('c');
       submitBtn.innerHTML     = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline;vertical-align:middle;margin-right:6px" aria-hidden="true"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg> Check your email';
 
       if (data.user) {
