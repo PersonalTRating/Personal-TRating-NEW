@@ -2606,7 +2606,7 @@
     // ── Fetch this PT's real reviews ─────────────────────────────────────
     const { data: ptReviews } = await supabase
       .from('reviews')
-      .select('id, reviewer_public_name, is_anonymous, reviewer_initials, reviewer_avatar_bg, reviewer_avatar_color, rating, review_text, created_at, appeal_status, client_id')
+      .select('id, reviewer_public_name, is_anonymous, reviewer_initials, reviewer_avatar_bg, reviewer_avatar_color, rating, review_text, created_at, appeal_status, reviewer_key')
       .eq('trainer_id', trainer.id)
       .eq('is_verified', true)
       .order('created_at', { ascending: false });
@@ -2709,19 +2709,20 @@
       const ms28d = 28 * 24 * 60 * 60 * 1000;
 
       // ── Effective review set (mirrors BMP v3 SQL dedup logic) ────────────
-      // 1. Latest review per authenticated client (client_id IS NOT NULL)
+      // 1. Latest review per authenticated client. reviewer_key is a one-way code per
+      //    client + trainer (the raw client_id is not readable), NULL for guest reviews.
       const latestPerClient = new Map<string, any>();
       for (const r of reviews) {
-        if (r.client_id != null) {
-          const existing = latestPerClient.get(r.client_id);
+        if (r.reviewer_key != null) {
+          const existing = latestPerClient.get(r.reviewer_key);
           if (!existing || new Date(r.created_at) > new Date(existing.created_at)) {
-            latestPerClient.set(r.client_id, r);
+            latestPerClient.set(r.reviewer_key, r);
           }
         }
       }
-      // 2. Up to 5 most recent anonymous reviews (client_id IS NULL)
+      // 2. Up to 5 most recent guest reviews (no client account: reviewer_key IS NULL)
       const anonReviews = reviews
-        .filter((r: any) => r.client_id == null)
+        .filter((r: any) => r.reviewer_key == null)
         .sort((a: any, b: any) => {
           const diff = new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
           return diff !== 0 ? diff : b.id - a.id;

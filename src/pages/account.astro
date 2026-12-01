@@ -850,11 +850,17 @@
   if (sbName) sbName.textContent = client.name;
 
   // ── Load past reviews ──────────────────────────────────────────────────────
-  const { data: reviews } = await supabase
-    .from('reviews')
-    .select('id, rating, review_text, created_at, trainer_id, is_verified, trainers(name, avatar_initials, avatar_bg, avatar_color, bmp_score, review_count)')
-    .eq('client_id', client.id)
-    .order('created_at', { ascending: false });
+  // Own review ids come from cc_my_review_ids(): the raw client_id on reviews is not
+  // readable by signed-in users (it would let reviews be linked across trainers).
+  const { data: myIds } = await supabase.rpc('cc_my_review_ids');
+  const _myReviewIds = ((myIds as any[]) || []).map((x: any) => (typeof x === 'string' ? x : x?.cc_my_review_ids ?? x?.id)).filter(Boolean);
+  const { data: reviews } = _myReviewIds.length
+    ? await supabase
+        .from('reviews')
+        .select('id, rating, review_text, created_at, trainer_id, is_verified, trainers(name, avatar_initials, avatar_bg, avatar_color, bmp_score, review_count)')
+        .in('id', _myReviewIds)
+        .order('created_at', { ascending: false })
+    : { data: [] as any[] };
 
   if (reviews && reviews.length > 0) {
     const listEl = document.getElementById('reviews-list')!;
