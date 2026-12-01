@@ -25,7 +25,7 @@ if (!trainer) return Astro.redirect('/');
 
 const { data: trainerReviews } = await supabase
   .from('reviews')
-  .select('id, rating, review_text, reviewer_name, reviewer_initials, reviewer_avatar_bg, reviewer_avatar_color, is_anonymous, created_at')
+  .select('id, rating, review_text, reviewer_public_name, reviewer_initials, reviewer_avatar_bg, reviewer_avatar_color, is_anonymous, created_at')
   .eq('trainer_id', id)
   .eq('is_verified', true)
   .order('created_at', { ascending: false })
@@ -154,13 +154,7 @@ const seoDescription = seoParts.join(' ');
 
 const ogImage = trainer.avatar_url ?? `${Astro.url.origin}/images/cc-logo.png`;
 
-// Mask full name to initials for anonymous reviews (e.g. "John Smith" → "J. S.")
-const maskName = (name: string): string => {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (!parts.length) return 'Anonymous';
-  if (parts.length === 1) return parts[0][0].toUpperCase() + '.';
-  return parts[0][0].toUpperCase() + '. ' + parts[parts.length - 1][0].toUpperCase() + '.';
-};
+// Anonymous reviewers' names are masked in the database (reviewer_public_name = "J. S.").
 
 ---
 
@@ -843,7 +837,7 @@ const maskName = (name: string): string => {
                   </div>
                   <div>
                     <div style="font-weight:700;font-size:0.95rem;color:#111311;">
-                      {r.is_anonymous ? maskName(r.reviewer_name) : r.reviewer_name}
+                      {r.reviewer_public_name}
                     </div>
                     <div style="font-size:0.75rem;color:#8a8f8a;margin-top:0.15rem;">
                       {formatDate(r.created_at)}

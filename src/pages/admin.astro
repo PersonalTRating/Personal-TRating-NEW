@@ -319,7 +319,9 @@
   type Review = {
     id: string;
     trainer_id: string;
-    reviewer_name: string;
+    reviewer_name: string;          // full name, filled in from the admin-only function
+    reviewer_public_name: string;
+    reviewer_location?: string | null;
     reviewer_initials: string;
     reviewer_avatar_bg: string;
     reviewer_avatar_color: string;
@@ -374,12 +376,12 @@
     const [pendingRes, approvedRes, approvedTodayRes] = await Promise.all([
       supabase
         .from('reviews')
-        .select('id, trainer_id, reviewer_name, reviewer_initials, reviewer_avatar_bg, reviewer_avatar_color, rating, review_text, created_at, is_verified, trainers(name, city)')
+        .select('id, trainer_id, reviewer_public_name, reviewer_initials, reviewer_avatar_bg, reviewer_avatar_color, rating, review_text, created_at, is_verified, trainers(name, city)')
         .eq('is_verified', false)
         .order('created_at', { ascending: false }),
       supabase
         .from('reviews')
-        .select('id, trainer_id, reviewer_name, reviewer_initials, reviewer_avatar_bg, reviewer_avatar_color, rating, review_text, created_at, is_verified, trainers(name, city)')
+        .select('id, trainer_id, reviewer_public_name, reviewer_initials, reviewer_avatar_bg, reviewer_avatar_color, rating, review_text, created_at, is_verified, trainers(name, city)')
         .eq('is_verified', true)
         .order('created_at', { ascending: false })
         .limit(50),
@@ -392,6 +394,21 @@
 
     pendingReviews  = (pendingRes.data  || []) as Review[];
     approvedReviews = (approvedRes.data || []) as Review[];
+
+    // Full reviewer names (and location) come from an admin-only database function;
+    // the public / signed-in users only see the public name (initials if anonymous).
+    const _all = [...pendingReviews, ...approvedReviews];
+    _all.forEach((r) => { r.reviewer_name = r.reviewer_public_name; });
+    if (_all.length) {
+      const { data: priv, error: privErr } = await supabase
+        .rpc('cc_admin_review_private', { p_ids: _all.map((r) => r.id) });
+      if (privErr) console.warn('[admin] full reviewer names unavailable:', privErr.message);
+      const byId = new Map((priv || []).map((p: any) => [p.id, p]));
+      _all.forEach((r) => {
+        const p: any = byId.get(r.id);
+        if (p) { r.reviewer_name = p.reviewer_name || r.reviewer_public_name; r.reviewer_location = p.reviewer_location; }
+      });
+    }
 
     const approvedTodayCount = approvedTodayRes.count ?? 0;
 

@@ -2606,11 +2606,13 @@
     // ── Fetch this PT's real reviews ─────────────────────────────────────
     const { data: ptReviews } = await supabase
       .from('reviews')
-      .select('id, reviewer_name, reviewer_initials, reviewer_avatar_bg, reviewer_avatar_color, rating, review_text, created_at, appeal_status, client_id')
+      .select('id, reviewer_public_name, is_anonymous, reviewer_initials, reviewer_avatar_bg, reviewer_avatar_color, rating, review_text, created_at, appeal_status, client_id')
       .eq('trainer_id', trainer.id)
       .eq('is_verified', true)
       .order('created_at', { ascending: false });
-    const reviews = ptReviews ?? [];
+    // Escape client-typed fields once, here: they are placed into HTML templates below.
+    // reviewer_name becomes the public name (initials only for anonymous reviews).
+    const reviews = (ptReviews ?? []).map(_safeReview);
 
     // ── Fetch appeal outcome notifications ───────────────────────────────
     const { data: ptAppealNotifs } = await supabase
@@ -4107,6 +4109,25 @@
   let _msgConvId: string | null   = null;
   let _msgChannel: any            = null;
   let _msgConvChannel: any        = null;
+
+  function _escAttr(s: unknown): string {
+    return String(s ?? '').replace(/[&<>"']/g, (c) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+  }
+  function _safeColor(c: unknown): string {
+    const v = String(c ?? '');
+    return /^#[0-9a-f]{3,8}$/i.test(v) || /^rgba?\([\d\s.,%]+\)$/i.test(v) ? v : '';
+  }
+  function _safeReview(r: any) {
+    return {
+      ...r,
+      reviewer_name:         _escAttr(r.reviewer_public_name || 'Client'),
+      reviewer_initials:     _escAttr(r.reviewer_initials),
+      review_text:           r.review_text == null ? r.review_text : _escAttr(r.review_text),
+      reviewer_avatar_bg:    _safeColor(r.reviewer_avatar_bg),
+      reviewer_avatar_color: _safeColor(r.reviewer_avatar_color),
+    };
+  }
 
   function _esc(s: string) {
     return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\n/g,'<br>');

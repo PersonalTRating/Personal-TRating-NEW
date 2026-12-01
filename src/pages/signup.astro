@@ -770,36 +770,10 @@
       return;
     }
 
-    if (data.user) {
-      // Supabase cannot distinguish a brand-new user from an existing unconfirmed user
-      // when enumeration protection is ON — both return non-empty identities.
-      // Query the trainers table: if a record already exists, this is a re-registration
-      // of an unconfirmed account. Supabase has already resent the verification email;
-      // we skip the insert and welcome email entirely.
-      const { data: existingTrainer } = await supabase
-        .from('trainers')
-        .select('id')
-        .eq('user_id', data.user.id)
-        .maybeSingle();
-
-      if (!existingTrainer) {
-        const { error: insertError } = await supabase.from('trainers').insert({
-          user_id:       data.user.id,
-          name:          `${firstName} ${lastName}`.trim(),
-          email,
-          city,
-          postcode_district: postcodeDistrict,
-          specialty,
-          cert,
-          coaching_type: coachingType || null,
-          is_verified:   false,
-        });
-
-        // The welcome email is sent by the database (trigger cc_welcome_email_on_signup)
-        // when the trainer row is created; the browser no longer calls the edge function.
-        if (insertError) console.warn('[signup] fallback trainer insert failed:', insertError.message);
-      }
-    }
+    // The trainer row is created by the database signup trigger (handle_new_user),
+    // which also saves coaching_type and sends the welcome email. The old browser
+    // "fallback" insert here never worked (it sent columns trainers doesn't have, and
+    // an unconfirmed user has no session to insert with), so it has been removed.
 
     if (data.session) {
       window.location.href = '/dashboard';
