@@ -141,6 +141,10 @@
       <div style="font-size:0.82rem;color:#2a7a38;font-weight:500;line-height:1.5;">Your account is ready. Enter your details below to sign in.</div>
     </div>
 
+    <div id="reset-banner" style="display:none;background:var(--green-light);border:1.5px solid var(--green);border-radius:10px;padding:0.9rem 1rem;margin-bottom:1.25rem;font-size:0.85rem;font-weight:700;color:#1a5c22;text-align:center;">
+      ✓ Password updated — sign in with your new password.
+    </div>
+
     <div class="auth-error" id="error-msg"></div>
 
     <!-- Shown when sign-in fails because the email address hasn't been confirmed yet -->
@@ -156,7 +160,10 @@
         <input class="form-input" type="email" id="email" placeholder="you@example.com" required autocomplete="email">
       </div>
       <div class="form-group">
-        <label class="form-label" for="password">Password</label>
+        <div style="display:flex;justify-content:space-between;align-items:baseline;">
+          <label class="form-label" for="password">Password</label>
+          <a href="/forgot-password" id="forgot-link" style="font-size:0.75rem;font-weight:700;color:var(--green-dark);text-decoration:none;">Forgot password?</a>
+        </div>
         <input class="form-input" type="password" id="password" placeholder="Your password" required autocomplete="current-password">
       </div>
       <button class="auth-btn" type="submit" id="submit-btn">Sign In</button>
@@ -190,6 +197,19 @@
     if (h1) h1.textContent = 'Welcome to CoachCards';
     if (sub) sub.textContent = 'Sign in to set up your profile';
   }
+
+  if (_loginParams.get('reset') === '1') {
+    const rb = document.getElementById('reset-banner');
+    if (rb) rb.style.display = 'block';
+  }
+
+  // "Forgot password?" carries over an email the user already typed
+  // (via sessionStorage, so the address never appears in a URL or server log).
+  document.getElementById('forgot-link')?.addEventListener('click', () => {
+    const typed = (document.getElementById('email') as HTMLInputElement).value.trim();
+    if (typed) sessionStorage.setItem('_cc_reset_email', typed);
+    else sessionStorage.removeItem('_cc_reset_email');
+  });
 
   // No auto-redirect on login page — let the user sign in explicitly.
   // (Auto-redirect caused loops when a stale session for a different account was cached.)
