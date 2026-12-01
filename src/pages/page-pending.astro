@@ -1,0 +1,132 @@
+---
+// Holding page for trainer profile / review links whose static page isn't built yet.
+// Netlify serves this (status 200, see netlify.toml) ONLY when no real page exists
+// at /review/<id> or /trainers/<id>, i.e. in the few minutes between a new trainer's
+// first dashboard visit (which triggers a rebuild) and that rebuild going live.
+// It checks the trainer exists, then quietly polls and swaps in the real page.
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout title="Page being set up — CoachCards" description="This trainer's CoachCards page is being set up.">
+  <Fragment slot="head">
+    <meta name="robots" content="noindex" />
+    <meta name="cc-page-pending" content="1" />
+  </Fragment>
+
+<style>
+  body { background:#f7f9f7; }
+  .pp-wrap {
+    max-width:520px; margin:0 auto; padding:6rem 2rem;
+    font-family:'Manrope',sans-serif; text-align:center;
+  }
+  .pp-badge {
+    display:inline-block; background:rgba(58,181,74,0.12);
+    border:1px solid rgba(58,181,74,0.3); border-radius:20px;
+    color:#2a9438; font-size:0.72rem; font-weight:700;
+    letter-spacing:2px; text-transform:uppercase;
+    padding:0.3rem 0.9rem; margin-bottom:1.5rem;
+  }
+  .pp-spinner {
+    width:44px; height:44px; margin:0 auto 1.75rem;
+    border:4px solid #d0f0d4; border-top-color:#3ab54a; border-radius:50%;
+    animation:pp-spin 0.9s linear infinite;
+  }
+  @keyframes pp-spin { to { transform:rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .pp-spinner { animation:none; } }
+  .pp-wrap h1 {
+    font-family:'Playfair Display',serif; font-size:1.75rem; font-weight:800;
+    color:#0d1a0e; margin-bottom:1rem;
+  }
+  .pp-wrap p { font-size:0.95rem; color:#5a6f5c; line-height:1.8; margin-bottom:2rem; }
+  .pp-btn {
+    display:inline-block; background:#0d1a0e; color:white; text-decoration:none;
+    padding:0.875rem 2rem; border-radius:10px; font-weight:700; font-size:0.9rem;
+  }
+  .pp-btn:hover { background:#1a3d1e; }
+  [hidden] { display:none !important; }
+</style>
+
+<nav style="background:white;border-bottom:1px solid #e0e8e1;padding:0 2rem;">
+  <div style="max-width:900px;margin:0 auto;height:68px;display:flex;align-items:center;">
+    <a href="/" style="display:flex;align-items:center;text-decoration:none;">
+      <img src="/images/cc-logo.png" alt="CoachCards" style="height:42px;width:42px;object-fit:contain;" />
+    </a>
+  </div>
+</nav>
+
+<main class="pp-wrap">
+  <div id="pp-waiting">
+    <div class="pp-badge">Almost ready</div>
+    <div class="pp-spinner" aria-hidden="true"></div>
+    <h1 id="pp-title">This page is being set up</h1>
+    <p id="pp-text">
+      This trainer has only just joined CoachCards, so their page is still being created.
+      It's usually ready within a couple of minutes. Keep this tab open and it will appear automatically.
+    </p>
+  </div>
+
+  <div id="pp-slow" hidden>
+    <div class="pp-badge">Taking a little longer</div>
+    <h1>Still setting up</h1>
+    <p>This is taking longer than usual. Please try the link again in a few minutes.</p>
+    <a class="pp-btn" href="" onclick="location.reload(); return false;">Try again</a>
+  </div>
+
+  <div id="pp-missing" hidden>
+    <div class="pp-badge">Not found</div>
+    <h1>We couldn't find this trainer</h1>
+    <p>The link may be wrong, or the trainer's profile is no longer listed on CoachCards.</p>
+    <a class="pp-btn" href="/find-a-trainer">Find a trainer</a>
+  </div>
+</main>
+
+</Layout>
+
+<script>
+  import { supabase } from '../lib/supabase';
+
+  const POLL_MS = 20000;   // check every 20 seconds
+  const MAX_TRIES = 30;    // give up politely after ~10 minutes
+
+  const show = (id: string) => {
+    for (const el of ['pp-waiting', 'pp-slow', 'pp-missing']) {
+      document.getElementById(el)!.hidden = el !== id;
+    }
+  };
+
+  const m = location.pathname.match(/^\/(review|trainers)\/([0-9a-f-]{36})\/?$/i);
+
+  async function main() {
+    if (!m) { show('pp-missing'); return; }
+    const [, kind, id] = m;
+
+    if (kind === 'review') {
+      document.getElementById('pp-title')!.textContent = 'The review page is being set up';
+    }
+
+    // Does this trainer exist? If the check itself fails, assume yes and keep waiting.
+    try {
+      const { data, error } = await supabase
+        .from('trainers').select('id').eq('id', id).eq('is_active', true).maybeSingle();
+      if (!error && !data) { show('pp-missing'); return; }
+    } catch { /* network hiccup: keep waiting */ }
+
+    // Poll the same URL; once the real page is live it won't carry our marker.
+    let tries = 0;
+    const timer = setInterval(async () => {
+      tries++;
+      try {
+        const res = await fetch(location.pathname, { cache: 'no-store' });
+        const html = await res.text();
+        if (res.ok && !html.includes('cc-page-pending')) {
+          clearInterval(timer);
+          location.reload();
+          return;
+        }
+      } catch { /* ignore and try again */ }
+      if (tries >= MAX_TRIES) { clearInterval(timer); show('pp-slow'); }
+    }, POLL_MS);
+  }
+
+  main();
+</script>

@@ -12,6 +12,19 @@
 [build.environment]
   NODE_VERSION = "22"
 
+# Brand-new trainers: their profile and review pages only exist after the rebuild
+# their first dashboard visit triggers (a few minutes). Until then, show a holding
+# page instead of "not found". NOT forced, so real pages that exist always win.
+[[redirects]]
+  from = "/review/*"
+  to = "/page-pending/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/trainers/*"
+  to = "/page-pending/index.html"
+  status = 200
+
 [[headers]]
   for = "/*"
   [headers.values]
